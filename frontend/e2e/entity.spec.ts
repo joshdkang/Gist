@@ -60,7 +60,7 @@ test("a search narrows the themes and carries into All reviews", async ({ page }
   await expect(page.getByRole("button", { name: /^Remove filter: Mentioning/ })).toBeVisible();
   const shown = await numberIn(page.getByText(/^Showing [\d,]+ of/));
 
-  await page.getByRole("link", { name: "View reviews" }).click();
+  await page.getByRole("link", { name: "Open in All reviews" }).click();
   await expect(page.getByRole("heading", { name: "All reviews" })).toBeVisible();
   await expect(page).toHaveURL(/q=valet/);
   await expect(page.getByRole("heading", { name: new RegExp(`^${shown.toLocaleString("en-US")} reviews?`) })).toBeVisible();

@@ -102,8 +102,16 @@ export function FilterBar({
         <div className="flex flex-wrap items-center gap-2">
           <SearchBox value={search} onSearch={onSearch} className="w-64" />
           {view}
-          <Link href={`/entities/${entityId}/reviews${query}`} className={smallButtonClass}>
-            View reviews
+          <Link
+            href={`/entities/${entityId}/reviews${query}`}
+            className={smallButtonClass}
+            title={
+              filtered
+                ? "These reviews on the All reviews page, with all their themes"
+                : "Every review on the All reviews page, with all their themes"
+            }
+          >
+            Open in All reviews
           </Link>
           <ExportButton path={`/entities/${entityId}/exports/themes.csv${query}`} label="Export themes" />
           <ExportButton path={`/entities/${entityId}/exports/reviews.csv${query}`} label="Export reviews" />

@@ -1269,3 +1269,36 @@ normalized name misses. It is a safety net under consolidation, not a replacemen
 
 That Sonnet missed so many plain duplicates on Cochon is the case for phase 4 (grouping candidates
 by embedding for consolidation): a long candidate list is where one prompt does worst.
+
+## Typical reviews (2026-11-30)
+
+The third feature on the embeddings (roadmap step 10). A theme's page listed its reviews newest
+first, so the examples a reader saw were whatever came in last, and `refine_description` wrote a
+promoted theme's description from 40 random reviews. Both now take the theme's most typical reviews
+(`representative.py`), and the page offers to order them by "Relevance" (the default, `order=relevance`) or "Newest".
+
+**On topic: the description, not the centre.** The plan was to rank a theme's reviews by closeness
+to the centre (mean) of their embeddings. Tried on four Cochon themes, the centre picked generic
+"everything was great" reviews, because a review embeds as a whole and one raising five themes sits
+near the middle of all five: the same review ("Spectacular. Came here alone...") was the most typical
+of both Waitstaff service and Gumbo. Embedding the theme's own name and description as a search and
+ranking by closeness to that picked reviews about the theme ("the portions are way too small for the
+prices" for Price and portions).
+
+**Varied, and fair to the sentiments.** Ranked by closeness alone, the top reviews repeat each other,
+and they lean to one sentiment: complaints dwell on a topic, so Price and portions' four closest were
+all negative. So within each sentiment the closest 50 are reordered by maximal marginal relevance
+(each next review close to the theme and unlike those already picked, weighted 0.7 and 0.3), and the
+sentiments are interleaved in proportion to the theme's own mix, so any first few reviews are a fair
+sample: Price and portions now opens negative, positive, negative, positive, mixed. After the pools,
+reviews follow by closeness, so "Load more" continues without repeats.
+
+**Speed.** The first version fetched the pools' vectors to compare them in Python, and 200 vectors
+took 2.7 seconds, because pgvector's SQLAlchemy type reads a vector as text. Postgres now computes
+each pool's pairwise similarities (at most 2,500 numbers per sentiment): a page takes about 0.3
+seconds warm and 1 second cold, against 0.1 and 0.45 for newest first.
+
+**Fallbacks.** With no Voyage key, Voyage unreachable, or none of the matching reviews embedded,
+the list falls back to newest first and `refine_description` to a random sample, so neither fails
+for want of vectors. The theme's query vector costs a few tokens that, like search queries, are not
+recorded in `run_steps`. The reviews export still lists newest first.

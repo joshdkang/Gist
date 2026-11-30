@@ -118,15 +118,19 @@ function Reviews({
   desktop: boolean;
 }) {
   const [filter, setFilter] = useState<Sentiment | "all">("all");
+  // By relevance: on the theme's topic, varied, and in proportion to its sentiments (the API falls
+  // back to newest when the entity's reviews aren't embedded).
+  const [order, setOrder] = useState<"relevance" | "newest">("relevance");
   const params = appendSearch(appendRatingFilter(new URLSearchParams({ limit: String(PAGE_SIZE) }), ratingFilter), search);
   const terms = searchTerms(search);
   if (filter !== "all") params.set("sentiment", filter);
+  params.set("order", order);
   if (periods) {
     params.set("interval", periods.interval);
     for (const start of periods.starts) params.append("period", start);
   }
   const reviews = useInfiniteQuery({
-    queryKey: ["theme-reviews", entityId, theme.id, filter, periods?.interval, periods?.starts, ratingFilter, search],
+    queryKey: ["theme-reviews", entityId, theme.id, filter, order, periods?.interval, periods?.starts, ratingFilter, search],
     queryFn: ({ pageParam }) =>
       api<ThemeReview[]>(`/entities/${entityId}/themes/${theme.id}/reviews?${params}&offset=${pageParam}`),
     initialPageParam: 0,
@@ -143,10 +147,24 @@ function Reviews({
   // The export takes the list's filters, without paging.
   const exportParams = new URLSearchParams(params);
   exportParams.delete("limit");
+  exportParams.delete("order"); // the export lists newest first
   exportParams.set("theme_id", String(theme.id));
   const periodNames = periods
     ? [...periods.starts].sort().map((start) => periodName(start, periods.interval))
     : [];
+  const orderLabel = order === "relevance" ? "by relevance" : "newest first";
+  const orderSelect = (
+    <select
+      value={order}
+      onChange={(event) => setOrder(event.target.value as "relevance" | "newest")}
+      aria-label="Order the reviews"
+      title="Relevance: on the theme's topic, varied, and in proportion to its sentiments"
+      className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-sm"
+    >
+      <option value="relevance">Relevance</option>
+      <option value="newest">Newest</option>
+    </select>
+  );
   const chips = (
     <div role="group" aria-label="Filter by sentiment" className="flex flex-wrap gap-1.5">
       {filters.map((option) => (
@@ -189,7 +207,7 @@ function Reviews({
   const footer = shown.length > 0 && (
     <div className={`flex flex-wrap items-center justify-between gap-3 ${desktop ? "px-5 py-3.5" : ""}`}>
       <span className="text-sm text-muted">
-        Showing {formatNumber(shown.length)} of {formatNumber(total)}, newest first
+        Showing {formatNumber(shown.length)} of {formatNumber(total)}, {orderLabel}
       </span>
       {reviews.hasNextPage && (
         <button
@@ -220,7 +238,7 @@ function Reviews({
             <div>
               <h2 className="text-lg font-semibold">Reviews</h2>
               <p className="text-sm text-muted">
-                {formatNumber(total)} {total === 1 ? what.replace(/s$/, "") : what}, newest first
+                {formatNumber(total)} {total === 1 ? what.replace(/s$/, "") : what}, {orderLabel}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -231,6 +249,7 @@ function Reviews({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {chips}
+            {orderSelect}
             {(periods || ratingFilter || search) && <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />}
             {periods && (
               <FilterChip
@@ -274,7 +293,10 @@ function Reviews({
           {allReviewsLink}
           {exportButton}
         </div>
-        {chips}
+        <div className="flex flex-wrap items-center gap-2">
+          {chips}
+          {orderSelect}
+        </div>
       </div>
       <SearchBox value={search} onSearch={onSearch} placeholder="Search these reviews" className="w-full sm:max-w-sm" />
       {periods && (

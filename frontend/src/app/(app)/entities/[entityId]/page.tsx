@@ -113,8 +113,16 @@ function ThemesSection({
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link href={`/entities/${entityId}/reviews${query}`} className={smallButtonClass}>
-              View reviews
+            <Link
+              href={`/entities/${entityId}/reviews${query}`}
+              className={smallButtonClass}
+              title={
+                filtered
+                  ? `The reviews ${filtered} on the All reviews page, with all their themes`
+                  : "Every review on the All reviews page, with all their themes"
+              }
+            >
+              Open in All reviews
             </Link>
             <ExportButton path={`/entities/${entityId}/exports/themes.csv${query}`} label="Export themes" />
             <ExportButton path={`/entities/${entityId}/exports/reviews.csv${query}`} label="Export reviews" />

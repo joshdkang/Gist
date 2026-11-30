@@ -10,7 +10,7 @@ classify_reviews.py runs it for the candidates a classification run created, and
 runs it after merging and before promotion (a candidate needs a real description to be promoted).
 
 When a candidate is promoted to an established theme, refine_description rewrites its description
-from evidence instead: reviews that raised it and the neighbouring themes, so it states its scope
+from evidence instead: its most typical reviews (representative.py) and the neighbouring themes, so it states its scope
 and where it stops. That is the description the classifier will use to decide what belongs.
 
 Usage (from src/):
@@ -33,7 +33,9 @@ import classify_reviews as classify
 import discover_themes as discover
 from config import settings
 from database import async_session_maker, engine
+from embeddings import configured_embedder
 from models import Entity, Review, ReviewTheme, Theme, ThemeKind
+from representative import theme_vector, typical_review_ids
 
 MODEL = classify.MODEL  # descriptions are short and well-defined, so the cheapest model will do
 CHUNK_SIZE = 60  # candidates per request
@@ -270,15 +272,26 @@ async def refine_description(
             .order_by(Theme.id)
         )
     ).all()
-    tagged_reviews = select(ReviewTheme.review_id).where(ReviewTheme.theme_id.in_(family_ids)).distinct()
-    texts = (
-        await db.scalars(
-            select(Review.text)
-            .where(Review.id.in_(tagged_reviews))
-            .order_by(func.random())
-            .limit(REFINE_SAMPLE_SIZE)
-        )
-    ).all()
+    # The theme's most typical reviews (on its topic, varied, in proportion to its sentiments), or a
+    # random sample when there are no embeddings.
+    embedder = configured_embedder()
+    vector = await theme_vector(embedder, theme)
+    typical = (
+        await typical_review_ids(db, entity_id, theme, embedder.model, vector) if vector is not None else []
+    )[:REFINE_SAMPLE_SIZE]
+    if typical:
+        found = dict((await db.execute(select(Review.id, Review.text).where(Review.id.in_(typical)))).all())
+        texts = [found[review_id] for review_id in typical]
+    else:
+        tagged_reviews = select(ReviewTheme.review_id).where(ReviewTheme.theme_id.in_(family_ids)).distinct()
+        texts = (
+            await db.scalars(
+                select(Review.text)
+                .where(Review.id.in_(tagged_reviews))
+                .order_by(func.random())
+                .limit(REFINE_SAMPLE_SIZE)
+            )
+        ).all()
     if not texts:
         return None
 

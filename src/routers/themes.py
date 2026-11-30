@@ -16,6 +16,7 @@ from database import get_db
 from models import Entity, Review, Sentiment, Theme, ThemeKind
 from rating_stats import parse_scale, rating_condition, rating_summary, theme_rating_moments
 from embeddings import Embedder, get_embedder
+from representative import theme_vector, typical_page
 from search import SearchMode, review_search
 from schemas import (
     GeneralSummary,
@@ -65,6 +66,11 @@ SEARCH_DESCRIPTION = (
     "Only reviews whose title or text matches this search (English stemming; \"quoted phrases\", or, -word)"
 )
 SEARCH_MODE_DESCRIPTION = "words: the search's words; meaning: its words, or reviews close to it in meaning"
+
+
+class ReviewOrder(enum.StrEnum):
+    NEWEST = "newest"
+    RELEVANCE = "relevance"  # on the theme's topic, varied, and in proportion to its sentiments (representative.py)
 
 
 class TrendInterval(enum.StrEnum):
@@ -440,30 +446,50 @@ async def list_theme_reviews(
     rating_scale: str | None = Query(None, description=RATING_SCALE_DESCRIPTION),
     q: str | None = Query(None, description=SEARCH_DESCRIPTION),
     search_mode: SearchMode = Query(SearchMode.WORDS, description=SEARCH_MODE_DESCRIPTION),
+    order: ReviewOrder = Query(
+        ReviewOrder.NEWEST,
+        description="newest, or relevance: on the theme's topic, varied, and in proportion to its sentiments",
+    ),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     entity: Entity = Depends(get_readable_entity),
     db: AsyncSession = Depends(get_db),
     embedder: Embedder | None = Depends(get_embedder),
 ):
-    """The reviews that raise a theme, newest first, optionally only one sentiment, some trend
-    periods, some ratings (the theme list's rating filter), or those matching a search. These are the
-    example quotes and the drill-down. A merged candidate shows the theme it merged into."""
+    """The reviews that raise a theme, optionally only one sentiment, some trend periods, some
+    ratings (the theme list's rating filter), or those matching a search. These are the example
+    quotes and the drill-down. A merged candidate shows the theme it merged into.
+
+    Newest first, or with `order=relevance` the most relevant first (representative.py). Relevance
+    falls back to newest when embeddings aren't configured, Voyage can't be reached, or none of the
+    matching reviews is embedded yet, so the list never fails for want of vectors."""
     match = both(rating_filter(rating_scale, rating), period_filter(period, interval), await review_search(db, entity.id, q, search_mode, embedder))
     theme = await get_theme(db, entity, theme_id)
     per_review, combined = per_review_theme_sentiment(entity.id, theme.id)
-    query = (
-        select(Review, combined)
-        .join(per_review, per_review.c.review_id == Review.id)
-        .order_by(Review.review_date.desc().nulls_last(), Review.id.desc())
-        .limit(limit)
-        .offset(offset)
-    )
+    query = select(Review, combined).join(per_review, per_review.c.review_id == Review.id)
     if sentiment is not None:
         query = query.where(combined == sentiment.value)
     if match is not None:
         query = query.where(match)
-    rows = (await db.execute(query)).all()
+
+    page_ids = None
+    if order == ReviewOrder.RELEVANCE:
+        vector = await theme_vector(embedder, theme)
+        if vector is not None:
+            page_ids = await typical_page(
+                db, entity.id, theme, embedder.model, vector, match,
+                sentiment.value if sentiment else None, limit, offset,
+            )
+    if page_ids is not None:
+        position = {review_id: index for index, review_id in enumerate(page_ids)}
+        rows = sorted((await db.execute(query.where(Review.id.in_(page_ids)))).all(),
+                      key=lambda row: position[row[0].id])
+    else:
+        rows = (
+            await db.execute(
+                query.order_by(Review.review_date.desc().nulls_last(), Review.id.desc()).limit(limit).offset(offset)
+            )
+        ).all()
     return [
         ThemeReviewOut(
             id=review.id,
