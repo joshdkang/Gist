@@ -1,4 +1,4 @@
-"""Embed the reviews that have no embedding yet, for one entity or every public one.
+"""Embed the reviews, and the theme names, that have no embedding yet, for some entities or every public one.
 
     python embed_reviews.py <entity_id> [<entity_id> ...]
     python embed_reviews.py --public
@@ -15,7 +15,7 @@ import sys
 from sqlalchemy import select
 
 from database import async_session_maker, engine
-from embeddings import configured_embedder, count_missing_embeddings, embed_missing_reviews
+from embeddings import configured_embedder, count_missing_embeddings, embed_missing, needs_embedding
 from models import Entity, StepKind
 from tracking import RunConflict, begin_step
 
@@ -27,18 +27,18 @@ async def embed_entity(entity_id: int) -> None:
         if entity is None:
             print(f"No entity {entity_id}.")
             return
-        missing = await count_missing_embeddings(db, entity_id, embedder.model)
-        if not missing:
-            print(f"{entity.name} ({entity_id}): every review is embedded.")
+        if not await needs_embedding(db, entity_id, embedder.model):
+            print(f"{entity.name} ({entity_id}): every review and theme name is embedded.")
             return
-        print(f"{entity.name} ({entity_id}): embedding {missing} reviews with {embedder.model}...")
+        missing = await count_missing_embeddings(db, entity_id, embedder.model)
+        print(f"{entity.name} ({entity_id}): embedding {missing} reviews and any new theme names with {embedder.model}...")
         try:
             tracked = await begin_step(db, entity_id, StepKind.EMBED, embedder.model)
         except RunConflict as conflict:
             print(f"  {conflict}")
             return
         try:
-            embedded, tokens = await embed_missing_reviews(db, embedder, entity_id)
+            embedded, tokens = await embed_missing(db, embedder, entity_id)
         except Exception as error:
             await tracked.fail(db, error)
             raise

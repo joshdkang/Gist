@@ -22,7 +22,7 @@ from sqlalchemy import delete, exists, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
-from models import EMBEDDING_DIMENSIONS, Review, ReviewEmbedding
+from models import EMBEDDING_DIMENSIONS, Review, ReviewEmbedding, Theme, ThemeEmbedding, ThemeKind
 
 logger = logging.getLogger(__name__)
 
@@ -187,3 +187,63 @@ async def embed_missing_reviews(
         embedded += len(rows)
         tokens += result.tokens
         logger.info("Entity %s: embedded %s reviews (%s tokens so far)", entity_id, embedded, tokens)
+
+
+def theme_input(name: str) -> str:
+    """What is embedded for a theme: its name alone. A new candidate's title is matched against
+    existing names before it has a description, so both sides are names."""
+    return name
+
+
+async def embed_missing_theme_names(db: AsyncSession, embedder: Embedder, entity_id: int) -> tuple[int, int]:
+    """Embed the names of the entity's themes (all but `general`) that have no vector from the
+    embedder's model, for matching new candidate titles. Returns (themes embedded, tokens)."""
+    rows = (
+        await db.execute(
+            select(Theme.id, Theme.name).where(
+                Theme.entity_id == entity_id, missing_theme_embedding(embedder.model)
+            )
+        )
+    ).all()
+    if not rows:
+        return 0, 0
+    result = await embedder.embed_documents([theme_input(name) for _, name in rows])
+    await store_theme_vectors(db, embedder.model, entity_id, [theme_id for theme_id, _ in rows], result.vectors)
+    await db.commit()
+    return len(rows), result.tokens
+
+
+async def store_theme_vectors(
+    db: AsyncSession, model: str, entity_id: int, theme_ids: list[int], vectors: list[list[float]]
+) -> None:
+    """Save theme name vectors, replacing an older model's. The caller commits."""
+    await db.execute(delete(ThemeEmbedding).where(ThemeEmbedding.theme_id.in_(theme_ids)))
+    records = [
+        {"theme_id": theme_id, "entity_id": entity_id, "model": model, "embedding": vector}
+        for theme_id, vector in zip(theme_ids, vectors)
+    ]
+    for start in range(0, len(records), WRITE_BATCH):
+        await db.execute(insert(ThemeEmbedding), records[start : start + WRITE_BATCH])
+
+
+def missing_theme_embedding(model: str):
+    """The condition for a theme (not `general`) with no name vector from `model`."""
+    return (Theme.kind != ThemeKind.GENERAL) & ~exists().where(
+        ThemeEmbedding.theme_id == Theme.id, ThemeEmbedding.model == model
+    )
+
+
+async def needs_embedding(db: AsyncSession, entity_id: int, model: str) -> bool:
+    """Whether any of the entity's reviews or theme names lacks a vector from `model`."""
+    return bool(
+        await count_missing_embeddings(db, entity_id, model)
+        or await db.scalar(select(exists().where(Theme.entity_id == entity_id, missing_theme_embedding(model))))
+    )
+
+
+async def embed_missing(db: AsyncSession, embedder: Embedder, entity_id: int) -> tuple[int, int]:
+    """Embed whatever of the entity has no vector yet, theme names and reviews: what the worker's
+    embed step and embed_reviews.py run. Returns (reviews embedded, tokens)."""
+    _, name_tokens = await embed_missing_theme_names(db, embedder, entity_id)
+    embedded, review_tokens = await embed_missing_reviews(db, embedder, entity_id)
+    return embedded, name_tokens + review_tokens

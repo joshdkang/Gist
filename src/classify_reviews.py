@@ -5,7 +5,8 @@ The model sees the entity's established (discovered) themes, then the emerging c
 that enough reviews have raised, then the `general` theme. For each review it returns assignments
 that name a listed theme by ID, or give a short title for a specific point no listed theme covers.
 Code turns each new title into a candidate theme (reusing a candidate with the same normalized
-title), so a review can carry several uncovered points. Reviews the model fails on after a retry,
+title, or, when embeddings are configured, the candidate closest in meaning above a calibrated
+cutoff), so a review can carry several uncovered points. Reviews the model fails on after a retry,
 and reviews with almost no text, are assigned to `general` by code.
 
 Candidates are later merged by consolidation and promoted by consolidate_themes.py.
@@ -33,15 +34,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from anthropic import AsyncAnthropic, transform_schema
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import String, cast, func, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 import discover_themes as discover
 from config import settings
 from database import async_session_maker, engine
+from embeddings import Embedder, configured_embedder, store_theme_vectors, theme_input
 from models import (
     AnalysisRun,
     Entity,
@@ -50,9 +54,17 @@ from models import (
     Sentiment,
     StepKind,
     Theme,
+    ThemeEmbedding,
     ThemeKind,
 )
 from tracking import begin_step
+
+# A new title reuses the candidate whose name is closest in meaning when the cosine similarity of
+# the two names is at least this. Chosen for precision (evals/title_match.py, "Matching candidate
+# titles" in docs/decisions.md): a wrong match folds a distinct point into another for good, while
+# a missed one is left to consolidation, as before. Below about 0.97, sibling items come together
+# ("Fried redfish" and "Fried red snapper" at 0.95); above it, mostly one item spelled two ways.
+TITLE_MATCH_CUTOFF = 0.97
 
 MODEL = "claude-haiku-5-5"  # the cheapest model; compare against Sonnet with --model
 PROMPT_VERSION = 9  # see docs/decisions.md
@@ -198,6 +210,7 @@ class ClassificationOutcome:
     classified: list[ClassifiedReview] = field(default_factory=list)
     usage: TokenUsage = field(default_factory=TokenUsage)
     theme_info: dict[int, tuple[str, ThemeKind]] = field(default_factory=dict)  # id -> name, kind
+    title_matches: list["TitleMatch"] = field(default_factory=list)  # new titles reused by meaning
 
     @property
     def fallbacks(self) -> list[ClassifiedReview]:
@@ -381,28 +394,100 @@ async def classify_chunk(
     return results, fallbacks
 
 
+@dataclass
+class TitleMatch:
+    title: str
+    theme_id: int
+    theme_name: str
+    similarity: float
+
+
 class ThemeResolver:
     """Turns a new title into a theme ID, creating a candidate theme when nothing matches.
 
     A title matches any existing theme of the entity (any kind, merged ones through the theme they
-    merged into) with the same normalized name. Creation happens one title at a time on the single
-    writing session, and the unique index on (entity, lower(name)) backs it up.
+    merged into) with the same normalized name. With an embedder, a title that matches no name is
+    then compared by meaning with the entity's candidates (merged ones included, each standing for
+    the candidate it merged into) and reuses the closest when the similarity is at least
+    TITLE_MATCH_CUTOFF. Only candidates: the classifier was shown the established themes and chose
+    not to use them, so matching a title to one would overrule it, and a group whose candidate has
+    since been promoted no longer counts for the same reason. A new candidate's name vector is
+    stored as it is created, so later titles in the run, and later runs, can match it.
+
+    Creation happens one title at a time on the single writing session, and the unique index on
+    (entity, lower(name)) backs it up.
     """
 
-    def __init__(self, db: AsyncSession, entity_id: int, run_id: int):
-        self.db, self.entity_id, self.run_id = db, entity_id, run_id
+    def __init__(self, db: AsyncSession, entity_id: int, run_id: int, embedder: Embedder | None = None):
+        self.db, self.entity_id, self.run_id, self.embedder = db, entity_id, run_id, embedder
         self.index: dict[str, int] = {}
+        self.candidate_ids: list[int] = []  # the candidate (group root) each vector stands for
+        self.candidate_names: list[str] = []
+        self.vectors = np.zeros((0, 0), dtype=np.float32)  # unit rows, one per candidate name
+        self.title_vectors: dict[str, np.ndarray] = {}
+        self.matches: list[TitleMatch] = []
+        self.embedding_tokens = 0
 
     async def load(self) -> None:
         rows = await self.db.execute(
             select(Theme.id, Theme.name, Theme.merged_into_id).where(Theme.entity_id == self.entity_id)
         )
         self.index = {normalize_title(name): merged_into_id or theme_id for theme_id, name, merged_into_id in rows.all()}
+        if self.embedder is None:
+            return
+        root = aliased(Theme)
+        vectors = (
+            await self.db.execute(
+                select(root.id, root.name, ThemeEmbedding.embedding)
+                .select_from(Theme)
+                .join(ThemeEmbedding, ThemeEmbedding.theme_id == Theme.id)
+                .join(root, root.id == func.coalesce(Theme.merged_into_id, Theme.id))
+                .where(
+                    Theme.entity_id == self.entity_id,
+                    Theme.kind == ThemeKind.CANDIDATE,
+                    root.kind == ThemeKind.CANDIDATE,
+                    ThemeEmbedding.model == self.embedder.model,
+                )
+            )
+        ).all()
+        self.candidate_ids = [root_id for root_id, _, _ in vectors]
+        self.candidate_names = [name for _, name, _ in vectors]
+        self.vectors = unit_rows([vector for _, _, vector in vectors])
+
+    async def prepare(self, titles: list[str]) -> None:
+        """Embed, in one request, the titles that no name matches and that have no vector yet."""
+        if self.embedder is None:
+            return
+        new = sorted({
+            normalize_title(title): title for title in titles
+            if normalize_title(title) not in self.index and normalize_title(title) not in self.title_vectors
+        }.items())
+        if not new:
+            return
+        result = await self.embedder.embed_documents([theme_input(title) for _, title in new])
+        self.embedding_tokens += result.tokens
+        for (key, _), vector in zip(new, unit_rows(result.vectors)):
+            self.title_vectors[key] = vector
+
+    def closest(self, key: str) -> tuple[int, str, float] | None:
+        """The candidate closest in meaning to a prepared title: (its group's ID, name, similarity)."""
+        vector = self.title_vectors.get(key)
+        if vector is None or not self.candidate_ids:
+            return None
+        similarities = self.vectors @ vector
+        best = int(similarities.argmax())
+        return self.candidate_ids[best], self.candidate_names[best], float(similarities[best])
 
     async def resolve(self, title: str) -> int:
         key = normalize_title(title)
         if key in self.index:
             return self.index[key]
+        closest = self.closest(key)
+        if closest is not None and closest[2] >= TITLE_MATCH_CUTOFF:
+            theme_id, name, similarity = closest
+            self.matches.append(TitleMatch(title, theme_id, name, similarity))
+            self.index[key] = theme_id
+            return theme_id
         theme_id = (
             await self.db.execute(
                 postgres_insert(Theme)
@@ -423,8 +508,22 @@ class ThemeResolver:
                     Theme.entity_id == self.entity_id, func.lower(Theme.name) == title.lower()
                 )
             )
+        elif key in self.title_vectors:  # a new candidate: keep its vector for later titles and runs
+            vector = self.title_vectors[key]
+            await store_theme_vectors(self.db, self.embedder.model, self.entity_id, [theme_id], [vector.tolist()])
+            self.candidate_ids.append(theme_id)
+            self.candidate_names.append(title)
+            self.vectors = np.vstack([self.vectors, vector]) if len(self.vectors) else vector[np.newaxis, :]
         self.index[key] = theme_id
         return theme_id
+
+
+def unit_rows(vectors) -> np.ndarray:
+    """Vectors as rows of a float32 matrix, each scaled to length 1, so a dot product is the cosine."""
+    if not len(vectors):
+        return np.zeros((0, 0), dtype=np.float32)
+    matrix = np.array([np.asarray(vector, dtype=np.float32) for vector in vectors])
+    return matrix / np.linalg.norm(matrix, axis=1, keepdims=True)
 
 
 async def resolve_review(review: ClassifiedReview, resolver: ThemeResolver) -> ClassifiedReview:
@@ -503,10 +602,13 @@ async def run_classification(
     include_processed: bool = False,
     review_ids: list[int] | None = None,
     run: AnalysisRun | None = None,
+    embedder: Embedder | None = None,
 ) -> tuple[AnalysisRun, ClassificationOutcome, ThemeSet]:
     """Classify the entity's unprocessed reviews, saving each chunk as it finishes.
 
-    Inside a worker job, pass the job as `run`. Without one, the step gets a run of its own.
+    Inside a worker job, pass the job as `run`. Without one, the step gets a run of its own. With an
+    `embedder`, new titles are also matched to candidates by meaning (ThemeResolver); the tokens are
+    recorded as an `embed` step of the same run, so each step's tokens are one model's.
     Because chunks are committed one by one, a failed or interrupted run keeps its progress and a
     re-run picks up where it stopped. On failure the session is rolled back before the failed step
     is recorded, so objects loaded earlier (such as the entity) are expired.
@@ -523,7 +625,8 @@ async def run_classification(
     general_id = themes.general.id
 
     outcome = ClassificationOutcome()
-    resolver = ThemeResolver(db, entity_id, run_id)
+    # Title matching by meaning only where tags are saved: a dry run creates no candidates.
+    resolver = ThemeResolver(db, entity_id, run_id, None if dry_run else embedder)
     try:
         await resolver.load()
         reviews = await fetch_unprocessed(db, entity_id, limit, seed, include_processed, review_ids)
@@ -560,6 +663,9 @@ async def run_classification(
             for finished in asyncio.as_completed(tasks):
                 chunk_result = await finished
                 if not dry_run:
+                    await resolver.prepare(
+                        [a.new_title for review in chunk_result for a in review.assignments if a.theme_id is None]
+                    )
                     chunk_result = [await resolve_review(review, resolver) for review in chunk_result]
                     await save_classifications(db, run_id, chunk_result)
                     await tracked.progress(db, len(outcome.classified) + len(chunk_result))
@@ -568,6 +674,7 @@ async def run_classification(
             for task in tasks:
                 task.cancel()
             raise
+        outcome.title_matches = resolver.matches
         if not dry_run:
             theme_ids = {a.theme_id for review in outcome.classified for a in review.assignments}
             rows = await db.execute(
@@ -584,7 +691,18 @@ async def run_classification(
         )
         raise
 
+    if resolver.embedding_tokens:
+        title_step = await begin_step(db, entity_id, StepKind.EMBED, resolver.embedder.model, tracked.run)
+        await title_step.succeed(
+            db,
+            input_tokens=resolver.embedding_tokens,
+            outcome="saved",
+            warnings=f"Names of new candidates; {len(resolver.matches)} titles matched a candidate by meaning.",
+        )
+
     warnings = []
+    if resolver.matches:
+        warnings.append(f"{len(resolver.matches)} new titles matched an existing candidate by meaning")
     if outcome.fallbacks:
         counts = Counter(review.fallback for review in outcome.fallbacks)
         warnings.append("Assigned to `general` by code: " + ", ".join(f"{n} ({why})" for why, n in counts.items()))
@@ -665,6 +783,10 @@ def build_report(
         "input_tokens": run.input_tokens,
         "output_tokens": run.output_tokens,
         "candidates_shown": [theme.name for theme in themes.candidates],
+        "title_matches": [
+            {"title": match.title, "candidate": match.theme_name, "similarity": round(match.similarity, 3)}
+            for match in outcome.title_matches
+        ],
         "themes": theme_rows[:80],
         "examples": [
             {
@@ -711,7 +833,7 @@ async def main(
             raise SystemExit(f"No entity with id {entity_id}")
         run, outcome, themes = await run_classification(
             db, client, entity, model=model, limit=limit, seed=seed, dry_run=dry_run,
-            include_processed=include_processed, review_ids=review_ids,
+            include_processed=include_processed, review_ids=review_ids, embedder=configured_embedder(),
         )
         if review_ids is not None and len(outcome.classified) < len(set(review_ids)):
             print(f"Note: {len(set(review_ids)) - len(outcome.classified)} listed IDs are not this entity's reviews.")

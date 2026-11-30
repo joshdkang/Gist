@@ -1222,3 +1222,50 @@ passed on as a list of IDs, so the several counts of a page request don't compar
 the query vector is cached, so the endpoints a page calls embed the search once. A new upload's
 reviews are found by their words until the worker's embed step has run, and an entity with no
 vectors at all answers 409. Not done: a "most relevant" sort for the review lists.
+
+## Matching candidate titles by meaning (2026-11-30)
+
+The second feature on the embeddings (roadmap step 10). A new title the classifier gives was matched
+to existing themes only by normalized name (case, spacing, a plural s), so "Pig's feet" and "Pigs
+feet", or "Shrimp toast" and "Shrimp on toast", became separate candidates until consolidation
+merged them, if it did. Now, when no name matches, the resolver (`classify_reviews.ThemeResolver`)
+compares the title's embedding with the names of the entity's candidates and reuses the closest
+when the cosine similarity is at least `TITLE_MATCH_CUTOFF`, 0.97.
+
+- Only candidates. The classifier was shown the established themes and chose not to use them, so
+  matching a title to one would overrule it; a group whose root has since been promoted is left out
+  for the same reason. Merged candidates count, each standing for its root, since a new title may be
+  closest to a member's wording.
+- A new candidate's name vector is stored when it is created, so later titles in the run and later
+  runs can match it; the worker's embed step fills in any theme name without one. The title
+  embeddings are recorded as an `embed` step of the run, so the classify step's tokens stay Haiku's.
+- Dry runs create no candidates and so don't match either.
+
+**Calibration** (`evals/title_match.py`). Sonnet's merges are the answer: each candidate Sonnet saw
+in consolidation is treated as new, its nearest other candidate by name is found, and the match is
+right when Sonnet put the two in one group. Six entities, 3,451 candidates, 2,386 of them grouped
+with another. Precision against Sonnet's groups at 0.90 / 0.95 / 0.97: Commander's Palace 97% /
+100% / 100% (and 95 / 98 / 100 for the second copy), Fire Tablet 94 / 100 / 100 (94 / 100 / 100),
+NPR 90 / 100 / 100, Cochon 45 / 64 / 78.
+
+Cochon's low numbers are mostly Sonnet's misses, not the matcher's: its consolidation grouped about
+1,500 candidates in one prompt and left plain duplicates apart ("Pig head" and "Pig's head",
+"Mirliton, celery & grapefruit salad" and "Mirliton, celery and grapefruit salad", "Wood fire
+shrimp" and "Wood-fire shrimp"). So the matches outside Sonnet's groups were read by hand, by band:
+
+- 0.90 to 0.95: about half are different items. Embeddings put sibling dishes close together:
+  "Broccoli" and "Cauliflower" (0.937), "Andouille sausage" and "Caraway sausage", "Pork pudding"
+  and "Pork pie".
+- 0.95 to 0.97: still about four in ten wrong: "Fried redfish" and "Fried red snapper", "Fried
+  oysters" and "Baked oysters", "Ribeye" and "Beef rib", "Crawfish dishes" and "Crab dishes".
+- 0.97 and above: mostly one item spelled two ways. Of 125 pairs, 100 are in Sonnet's groups and
+  about 21 of the other 25 are the same item; the errors left are like "Pork tongue sandwich" and
+  "Pork belly sandwich" (0.973).
+
+A wrong match is permanent (the tag goes on the other candidate at creation; there is no merge to
+undo), and a missed one is left to consolidation as before, so the cutoff is 0.97, about 97% right
+by hand. It catches about 13% of what Sonnet merges: the spelling and word-order variants the
+normalized name misses. It is a safety net under consolidation, not a replacement.
+
+That Sonnet missed so many plain duplicates on Cochon is the case for phase 4 (grouping candidates
+by embedding for consolidation): a long candidate list is where one prompt does worst.

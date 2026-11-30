@@ -5,7 +5,7 @@
 Every job is the same kind, `analyze`. When it runs, it looks at the entity's state and does
 whatever is needed, in order, one recorded step each (see run_steps):
 
-0. embed: if any review has no embedding and Voyage is configured (embeddings.py). Nothing after it
+0. embed: if any review or theme name has no embedding and Voyage is configured (embeddings.py). Nothing after it
    needs the vectors, so a failed embed is noted and the job carries on;
 1. discover: if themes were never discovered for the entity (needs at least MIN_SAMPLE_SIZE, 125, reviews);
 2. classify: if any review has no tags;
@@ -53,7 +53,7 @@ from discover_themes import (
     run_discovery,
     save_discovered_themes,
 )
-from embeddings import configured_embedder, count_missing_embeddings, embed_missing_reviews
+from embeddings import configured_embedder, embed_missing, needs_embedding
 from models import (
     AnalysisRun,
     Entity,
@@ -233,7 +233,7 @@ async def analyze(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) ->
     async def embed_step() -> None:
         tracked = await begin_step(db, entity_id, StepKind.EMBED, embedder.model, run)
         try:
-            embedded, tokens = await embed_missing_reviews(db, embedder, entity_id)
+            embedded, tokens = await embed_missing(db, embedder, entity_id)
         except Exception as error:
             await tracked.fail(db, error)
             raise
@@ -250,7 +250,7 @@ async def analyze(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) ->
 
     async def classify_step() -> None:
         await db.refresh(entity)
-        await classify.run_classification(db, client, entity, run=run)
+        await classify.run_classification(db, client, entity, run=run, embedder=configured_embedder())
 
     async def confirm_step() -> None:
         tracked = await begin_step(db, entity_id, StepKind.CONFIRM, None, run)
@@ -291,7 +291,7 @@ async def analyze(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) ->
         )
 
     embedder = configured_embedder()
-    if embedder is not None and await count_missing_embeddings(db, entity_id, embedder.model):
+    if embedder is not None and await needs_embedding(db, entity_id, embedder.model):
         try:
             notes += await attempt(db, run, StepKind.EMBED, embed_step)
         except JobFailed as failure:  # search by meaning waits; the analysis doesn't need the vectors
