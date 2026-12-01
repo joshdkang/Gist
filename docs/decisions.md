@@ -1302,3 +1302,35 @@ seconds warm and 1 second cold, against 0.1 and 0.45 for newest first.
 the list falls back to newest first and `refine_description` to a random sample, so neither fails
 for want of vectors. The theme's query vector costs a few tokens that, like search queries, are not
 recorded in `run_steps`. The reviews export still lists newest first.
+
+## Grouping candidates by embedding: kept Sonnet (2026-11-30)
+
+The last planned feature of roadmap step 10 was an experiment: could embeddings take part in
+consolidation, where Sonnet groups overlapping candidates in one prompt? `evals/cluster_candidates.py`
+tests two ways on the candidates Sonnet saw in six entities (3,451 candidates), with its groups as the
+answer, embedding either the names or each name with its description.
+
+**Instead of Sonnet: no.** Complete-linkage clustering (every pair in a group above the cutoff, so no
+chaining through intermediates) recovers few of Sonnet's merges: at a loose 0.80, 13% to 38% of its
+same-group pairs (66% on NPR), and at 0.90 under a fifth. Sonnet groups by concept (a dish with its
+variants, "Audio volume" with "Volume setting"), which names don't carry. And on dishes it joins
+siblings: of the pairs clustered at 0.90 on Cochon that Sonnet kept apart, most are different items
+("Clams" and "Mussels", "Boiled oysters" and "Raw oysters", "Fried redfish" and "Grilled red
+snapper"), a few the same ("Meat plate" and "Meat platter"). Descriptions help a little (recall on
+Cochon at 0.80 from 26% to 38%), since they are written from the name alone.
+
+**Before Sonnet: not clearly worth it.** Splitting a long list into loose clusters, each consolidated
+in its own prompt, would let Sonnet compare related candidates in short lists. Average linkage over
+names and descriptions at 0.75 splits Cochon's 1,537 candidates into 65 clusters (the largest 290),
+but 14% of Sonnet's same-group pairs fall across clusters, merges it could no longer make, and the
+Fire Tablet entities lose 22% to 40%. Whether Sonnet finds enough more in short lists to make up for
+that would take paid Sonnet runs to show.
+
+**The gap is Cochon's alone.** Candidate pairs that are one item spelled two ways (similarity 0.97 or
+more, the title-matching cutoff) that consolidation left apart: 27 on Cochon, whose single prompt
+grouped about 1,500 candidates, and none on the other five entities (126 to 527 candidates each).
+Title matching by meaning now stops new ones being created, so the gap doesn't grow.
+
+**Decision.** Consolidation stays with Sonnet. Nothing in the pipeline changes. Cochon's 26 groups of
+spelling duplicates are left as they are, and pre-grouping can be revisited for entities with more
+than about 600 candidates if real users produce lists that long.
