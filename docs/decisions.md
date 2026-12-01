@@ -1557,3 +1557,10 @@ mostly negative, so the misreading happened to give the right picture. The numbe
 this, since the numbers are all real; it was found by comparing answers. **Prompt v3** names every
 count in the overview ("positive 1708, negative 555, mixed 153, neutral 52"), a few hundred more
 tokens per entity, which are cached; the tools already named theirs.
+
+The v3 eval (`src/chat_reports/chat_eval_20261201_142042.json`) cost $0.41, with no automatic flags.
+Every sentiment count the answers give next to a sentiment word (46 of them, listed by a pattern
+search and compared with the overview) now matches: Waitstaff service is 555 negative, Host stand and
+wait times 307 negative and 255 neutral, Price and portions 456 negative, and the other themes' counts,
+which v1 had also partly misread (Atmosphere and noise's 85 mixed reported as negative), are right. The
+median answer is 189 words (v2: 181), the same within the run-to-run variation; nothing else changed.
