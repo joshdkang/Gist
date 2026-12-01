@@ -38,7 +38,7 @@ from rating_stats import rating_summary
 from routers.themes import list_themes
 from search import SearchMode
 
-PROMPT_VERSION = 2
+PROMPT_VERSION = 3
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -143,25 +143,26 @@ async def build_context(
         f"Recent means the {listing.recent_days} days to the latest review"
         + (f" ({listing.as_of.date()})" if listing.as_of else "") + "."
     )
+    # Each sentiment count is named: given as "1708/555/153/52", the model read negative and mixed in
+    # the opposite order whenever mixed was large (prompt v2's eval).
     lines.append(
-        "\nThemes, most recently raised first. Each: id, name, reviews (share), sentiment "
-        "(positive/negative/mixed/neutral), recent reviews; then its scope."
+        "\nThemes, most recently raised first. Each: id, name, reviews (share), the sentiment of those "
+        "reviews about the theme, recent reviews; then its scope."
     )
-    for theme in listing.themes:
+
+    def theme_line(theme) -> str:
         counts = theme.sentiment
-        lines.append(
-            f"- {theme.id} {theme.name}: {theme.review_count} ({percent(theme.share)}%), "
-            f"{counts.positive}/{counts.negative}/{counts.mixed}/{counts.neutral}, recent {theme.recent_count}. "
-            f"{short(theme.description)}"
+        return (
+            f"- {theme.id} {theme.name}: {theme.review_count} ({percent(theme.share)}%); "
+            f"positive {counts.positive}, negative {counts.negative}, mixed {counts.mixed}, neutral {counts.neutral}; "
+            f"recent {theme.recent_count}."
         )
+
+    for theme in listing.themes:
+        lines.append(f"{theme_line(theme)} {short(theme.description)}")
     if listing.candidates:
         lines.append("\nEmerging topics, in the same form:")
-        for theme in listing.candidates:
-            counts = theme.sentiment
-            lines.append(
-                f"- {theme.id} {theme.name}: {theme.review_count} ({percent(theme.share)}%), "
-                f"{counts.positive}/{counts.negative}/{counts.mixed}/{counts.neutral}, recent {theme.recent_count}."
-            )
+        lines.extend(theme_line(theme) for theme in listing.candidates)
     overview = "The entity and its overview (all reviews):\n" + "\n".join(lines)
     context = ToolContext(db=db, entity=entity, embedder=embedder, rating_scale=main_scale.scale if main_scale else None)
     return overview, context

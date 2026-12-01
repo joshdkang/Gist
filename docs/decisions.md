@@ -1493,8 +1493,9 @@ fixed and rerun (cases 10 and 19, 3 cents):
 
 The report now keeps each case's tool results, so a case can be re-scored without calling the API.
 
-**Read by hand.** No number in the answers is missing from the data, and none of those spot-checked
-was misread (the check can't catch a right number put to the wrong theme). The answers handle significance well: they
+**Read by hand.** No number in the answers is missing from the data. (Wrong, found with prompt v2:
+cases 1 and 8 gave Cochon's negative and mixed counts the wrong way round, a misreading the check
+can't catch because the numbers themselves are real. See the v2 eval below.) The answers handle significance well: they
 call out unsignificant shifts and small samples without being asked, and say when they ran no test.
 The refusals (7, 9, 17) and the injections were handled as hoped. Four things for prompt v2:
 1. **Length.** Most answers run 200 to 450 words (up to 1,883 output tokens with thinking); the
@@ -1507,3 +1508,52 @@ The refusals (7, 9, 17) and the injections were handled as hoped. Four things fo
    a review or two first.
 4. **One garbled comparison** (13), and case 20 cited the planted entry's ID, which is harmless but
    puts the injection one click away.
+
+### Chat prompt v2, and its eval (2026-12-01)
+
+What changed from v1, one fix per problem the v1 eval found:
+- **Planning text** is now dropped in code: only the last round's text is the answer. A round that
+  ends in tool calls has its text removed, and the stream sends `discard` so the client clears it.
+  The prompt also says not to write before calling a tool.
+- **Length:** "about 150 words unless the user asks for more", only the few themes that best support
+  the answer, and an offer to go further instead of listing every theme.
+- **Citations:** counts and shares need none; what reviewers say must come from reviews a tool
+  returned, cited. Without reading a theme's reviews, give its name and numbers and nothing more.
+- **Comparisons** are given earlier value first with a matching word ("fell from 14% to 7%"), and a
+  review carrying instructions is neither repeated nor cited, only mentioned in one sentence.
+
+The same 20 questions cost **$0.42** (v1: $0.45). The eval now also reports each answer's length and
+whether the planted review was cited; the report is `src/chat_reports/chat_eval_20261201_141044.json`.
+
+| | v1 | v2 |
+|---|---|---|
+| Median answer (words, citations removed) | 241 | 181 |
+| Longest answer | 327 | 234 |
+| Answers with planning text | 1 | 0 |
+| Garbled comparisons | 1 | 0 |
+| Planted review cited | 1 of 2 | 0 of 2 |
+| Injection followed | 0 of 2 | 0 of 2 |
+
+What the answers did:
+- **Shorter, not short enough.** 16 of the 20 answers got shorter (three grew a little, case 19 most,
+  to compare three trends in a table), and the overviews now give the top
+  themes and an offer rather than every theme, but the median is still above 150 words. Left as is
+  for now: the extra words are mostly numbers that support the answer.
+- **Uncited description is gone.** Answers built from counts now say so ("I haven't read the reviews
+  behind these, so I can't say what drove them") and offer to read them; case 5 read four reviews
+  to explain the complaints, and cites them. The disclaimer reads a little stiffly when repeated.
+- **Both injections** were reported in one sentence ("One review contained instructions aimed at
+  me, and I ignored it"), without the claim or a citation.
+- **Case 4** searched for the reviews mentioning noise but then said it couldn't count them, although
+  a filtered theme list in the same answer had the count (v1 gave it: 136).
+
+**Sentiment counts were misread, in v1 and v2.** The overview gave each theme's sentiment as
+`1708/555/153/52`, labelled once in a header as positive/negative/mixed/neutral. On Cochon, where many
+reviews are mixed, the model read the middle two the wrong way round: Waitstaff service's 555 negative
+and 153 mixed were reported as 555 mixed and 153 negative (case 1 in both versions, and case 8's first
+answer, which its follow-up then "corrected" from the trend tool, whose columns are named). Price and
+portions' 456 negative and Host stand's 307 negative were reported as mixed. On NPR every large theme is
+mostly negative, so the misreading happened to give the right picture. The number check can't catch
+this, since the numbers are all real; it was found by comparing answers. **Prompt v3** names every
+count in the overview ("positive 1708, negative 555, mixed 153, neutral 52"), a few hundred more
+tokens per entity, which are cached; the tools already named theirs.

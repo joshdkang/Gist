@@ -136,6 +136,8 @@ async def test_an_answer_streams_runs_tools_and_keeps_only_citations_of_reviews_
     # The system prompt carries the overview, with a cache breakpoint; so does the newest message.
     system = client.requests[0]["system"]
     assert "Service" in system[-1]["text"] and system[-1]["cache_control"] == {"type": "ephemeral"}
+    # Sentiment counts are named, not given in a fixed order the model could misread.
+    assert "positive " in system[-1]["text"] and ", negative " in system[-1]["text"]
     assert client.requests[0]["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
 
     answer = await db.get(ChatMessage, done["message_id"])
