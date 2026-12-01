@@ -11,6 +11,8 @@ The answer streams as server-sent events:
 - `conversation` {id}: first, so a new conversation's id is known straight away
 - `tool` {name, label}: a tool has started (the label is for showing, such as "Comparing periods")
 - `text` {delta}: the next piece of the answer
+- `discard` {}: the text sent so far was written before a tool call ("Let me look at..."), not the
+  answer; clear it. Comes before that round's `tool` events, and the answer is the text after it.
 - `done` {message_id, content, citations}: the answer is saved; `content` is the saved text, with
   citations of reviews the assistant wasn't shown removed, and `citations` the reviews it cites
 - `error` {message, message_id}: the answer stopped; what was written so far is saved as failed
@@ -35,6 +37,7 @@ from chat import (
     AnswerFailed,
     AnswerRecord,
     TextDelta,
+    TextDiscarded,
     ToolStarted,
     answer_question,
     build_context,
@@ -285,6 +288,8 @@ async def ask(
                     yield sse("text", {"delta": event.text})
                 elif isinstance(event, ToolStarted):
                     yield sse("tool", {"name": event.name, "label": event.label})
+                elif isinstance(event, TextDiscarded):
+                    yield sse("discard", {})
         except AnswerFailed as error:
             failure = str(error)
         except anthropic.APIError as error:

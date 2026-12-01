@@ -167,6 +167,23 @@ async def test_a_follow_up_sends_the_earlier_turns(call, seeded, chat_setup):
     ]
 
 
+async def test_text_written_before_a_tool_call_is_discarded(call, db, seeded, chat_setup):
+    chat_setup(ScriptedClient(
+        [text("Let me look at the reviews."), tool("list_themes")],
+        [text("Service is the biggest theme.")],
+    ))
+    events = events_of(await ask(call, seeded.entity_id))
+    names = [name for name, _ in events]
+    # The planning text streams, then is withdrawn before the tool starts; the answer follows.
+    discard = names.index("discard")
+    assert names[discard + 1] == "tool" and set(names[1:discard]) == {"text"}
+    after = "".join(data["delta"] for name, data in events[discard:] if name == "text")
+    assert after == "Service is the biggest theme."
+    done = events[-1][1]
+    assert done["content"] == "Service is the biggest theme."
+    assert (await db.get(ChatMessage, done["message_id"])).content == "Service is the biggest theme."
+
+
 async def test_a_bad_tool_input_goes_back_as_an_error_and_a_tool_error_is_readable(call, seeded, chat_setup):
     client = chat_setup(ScriptedClient(
         [tool("theme_reviews", theme_id="not a number"), tool("theme_changes", period="1999-01-01")],
