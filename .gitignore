@@ -6,6 +6,8 @@ src/yelp_academic_dataset_review.json
 __pycache__/
 src/themes/
 src/classifications/
+# Chat eval reports hold review text
+src/chat_reports/
 src/Datafiniti Amazon product reviews.csv
 src/app reviews.csv
 src/app_reviews.parquet

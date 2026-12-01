@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Integer,
     ForeignKey,
     Index,
     Numeric,
@@ -17,7 +18,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy import text as sql_text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -332,4 +333,62 @@ class ThemeEmbedding(Base):
     )
     model: Mapped[str]
     embedding: Mapped[Any] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class ChatRole(enum.StrEnum):
+    USER = "user"            # a question
+    ASSISTANT = "assistant"  # an answer
+
+
+class ChatStatus(enum.StrEnum):
+    COMPLETE = "complete"        # a question, or an answer that finished
+    FAILED = "failed"            # the answer stopped on an error or a refusal
+    INTERRUPTED = "interrupted"  # the client went away while the answer was being written
+
+
+class ChatFeedback(enum.StrEnum):
+    UP = "up"
+    DOWN = "down"
+
+
+class ChatConversation(Base):
+    """One user's conversation with the chat assistant about one entity (chat.py). Only that user
+    sees it, also on a public entity."""
+    __tablename__ = "chat_conversations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entity_id: Mapped[int] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ChatMessage(Base):
+    """A question or an answer. An answer keeps what it cost and which tools it called (names and
+    inputs, not the results), the reviews it cites, and the user's thumbs up or down. Questions count
+    toward the user's daily limit and answers' cost toward the global ceiling."""
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        Index("ix_chat_messages_conversation_id_created_at", "conversation_id", "created_at"),
+        Index("ix_chat_messages_created_at", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("chat_conversations.id", ondelete="CASCADE"))
+    role: Mapped[ChatRole] = mapped_column(string_enum(ChatRole))
+    content: Mapped[str] = mapped_column(Text)
+    cited_review_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list)
+    status: Mapped[ChatStatus] = mapped_column(string_enum(ChatStatus), default=ChatStatus.COMPLETE)
+    error: Mapped[str | None] = mapped_column(Text)  # the failure, or notes on a finished answer
+    model: Mapped[str | None]
+    input_tokens: Mapped[int] = mapped_column(default=0)        # uncached input
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 6), default=0)
+    tool_calls: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    feedback: Mapped[ChatFeedback | None] = mapped_column(string_enum(ChatFeedback))
+    feedback_comment: Mapped[str | None] = mapped_column(Text)
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()

@@ -1,0 +1,428 @@
+"""The chat assistant's tools: read-only views of one entity's results (chat.py).
+
+Each tool wraps a result endpoint, called directly with keyword arguments as the CSV exports do
+(routers/exports.py), so the assistant's numbers are the numbers on the pages. The entity, the
+database session and the embedder are bound by code in a ToolContext; the model never chooses the
+entity, so a tool can only read the entity the request was authorised for.
+
+The model's input is validated with each tool's Pydantic model before the tool runs, and an invalid
+input goes back to the model as an error to correct. The schemas are not sent with `strict`: the API
+compiles strict schemas into a grammar and refuses more than 24 optional parameters across all the
+tools, and these have about 30 (every filter is optional). An endpoint's HTTPException, such as a
+period with no reviews, becomes an error result the model can read and correct. Results are compact
+JSON: shares as rounded percentages, no fields the model doesn't need, and review text cut to
+REVIEW_CHARS and given as data. Every review a tool returns is remembered in `shown`, which is
+what an answer may cite.
+"""
+import enum
+import json
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from typing import Any, Awaitable, Callable
+
+from anthropic import transform_schema
+from fastapi import HTTPException, status
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from embeddings import Embedder
+from models import Entity, Sentiment, ThemeKind
+from routers.reviews import Match, Sort, list_reviews
+from routers.themes import (
+    ReviewOrder,
+    TrendInterval,
+    list_theme_changes,
+    list_theme_ratings,
+    list_theme_reviews,
+    list_themes,
+    read_theme_trend,
+)
+from schemas import SentimentCounts, ThemeSummary
+from search import SearchMode
+
+REVIEW_CHARS = 600       # of each review's text in a result
+MAX_REVIEWS = 10         # per call of a review tool
+MAX_PERIODS_LISTED = 40  # the latest periods a changes result lists to choose from
+
+
+class ToolError(Exception):
+    """The tool couldn't run with this input; the message goes back to the model."""
+
+
+@dataclass
+class ToolContext:
+    db: AsyncSession
+    entity: Entity
+    embedder: Embedder | None
+    rating_scale: dict[str, Any] | None   # the entity's main scale, which rating filters are on
+    shown: set[int] = field(default_factory=set)  # reviews returned so far, the ones an answer may cite
+    results: list[str] = field(default_factory=list)  # every result given, for checking an answer's numbers
+
+
+def percent(fraction: float) -> float:
+    return round(100 * fraction, 1)
+
+
+def day(moment: datetime | None) -> str | None:
+    return moment.date().isoformat() if moment else None
+
+
+def starts(periods: list[date]) -> list[datetime]:
+    """Period starts as the endpoints take them: midnight UTC, as date_trunc gives them."""
+    return [datetime(start.year, start.month, start.day, tzinfo=UTC) for start in periods]
+
+
+def sentiments(counts: SentimentCounts) -> dict[str, int]:
+    return {"positive": counts.positive, "negative": counts.negative, "mixed": counts.mixed, "neutral": counts.neutral}
+
+
+def theme_row(theme: ThemeSummary) -> dict[str, Any]:
+    return {
+        "id": theme.id, "name": theme.name, "reviews": theme.review_count, "share_pct": percent(theme.share),
+        "sentiment": sentiments(theme.sentiment), "recent": theme.recent_count,
+    }
+
+
+def review_text(title: str | None, text: str) -> str:
+    whole = f"{title}. {text}" if title else text
+    return whole if len(whole) <= REVIEW_CHARS else whole[:REVIEW_CHARS].rsplit(" ", 1)[0] + " …"
+
+
+def rating_filter_args(context: ToolContext, rating: list[str]) -> dict[str, Any]:
+    if not rating:
+        return {"rating": [], "rating_scale": None}
+    if context.rating_scale is None:
+        raise ToolError("This entity's reviews have no ratings.")
+    return {"rating": rating, "rating_scale": json.dumps(context.rating_scale)}
+
+
+# --- inputs -------------------------------------------------------------------------------------
+
+class Interval(enum.StrEnum):
+    WEEK = "week"
+    MONTH = "month"
+    QUARTER = "quarter"
+    YEAR = "year"
+
+
+class Mode(enum.StrEnum):
+    WORDS = "words"
+    MEANING = "meaning"
+
+
+RATING_FIELD = Field(
+    default_factory=list,
+    description="Only reviews with these ratings: bucket labels from the overview's rating distribution",
+)
+PERIOD_FIELD = Field(
+    default_factory=list,
+    description="Only reviews dated in these periods: period starts (YYYY-MM-DD) on `interval`",
+)
+SEARCH_FIELD = Field(
+    None,
+    description="Only reviews matching this search: words (with English stemming, \"quoted phrases\", or, -word)",
+)
+MODE_FIELD = Field(
+    Mode.WORDS,
+    description="words: reviews containing the search's words; meaning: those words, or reviews close to the search in meaning",
+)
+
+
+class ListThemesInput(BaseModel):
+    rating: list[str] = RATING_FIELD
+    period: list[date] = PERIOD_FIELD
+    interval: Interval | None = Field(None, description="The interval the periods are on; required with period")
+    q: str | None = SEARCH_FIELD
+    search_mode: Mode = MODE_FIELD
+
+
+class ThemeChangesInput(BaseModel):
+    interval: Interval = Field(Interval.QUARTER, description="The length of the periods compared")
+    period: date | None = Field(
+        None, description="The period to look at (its start); by default the latest with at least 20 reviews"
+    )
+    compare_to: date | None = Field(
+        None, description="The period to compare it with (its start); by default the one just before"
+    )
+
+
+class ThemeRatingsInput(BaseModel):
+    pass
+
+
+class ThemeTrendInput(BaseModel):
+    theme_id: int
+    interval: Interval = Field(Interval.QUARTER, description="The length of each period")
+    rating: list[str] = RATING_FIELD
+    q: str | None = SEARCH_FIELD
+    search_mode: Mode = MODE_FIELD
+
+
+class ThemeReviewsInput(BaseModel):
+    theme_id: int
+    sentiment: Sentiment | None = Field(None, description="Only reviews with this sentiment for the theme")
+    rating: list[str] = RATING_FIELD
+    period: list[date] = PERIOD_FIELD
+    interval: Interval | None = Field(None, description="The interval the periods are on; required with period")
+    q: str | None = SEARCH_FIELD
+    search_mode: Mode = MODE_FIELD
+    limit: int = Field(6, ge=1, le=MAX_REVIEWS)
+    offset: int = Field(0, ge=0, description="Skip this many, to see more")
+
+
+class ReviewSort(enum.StrEnum):
+    NEWEST = "newest"
+    OLDEST = "oldest"
+    HIGHEST = "highest"
+    LOWEST = "lowest"
+
+
+class SearchReviewsInput(BaseModel):
+    q: str | None = Field(None, description="The search; leave out to list reviews by the other filters only")
+    search_mode: Mode = Field(
+        Mode.MEANING,
+        description="meaning (the default): the search's words, or reviews close to it in meaning; words: its words only",
+    )
+    theme_id: int | None = Field(None, description="Only reviews that raise this theme")
+    sentiment: list[Sentiment] = Field(
+        default_factory=list, description="With theme_id: only reviews with one of these sentiments for it"
+    )
+    rating: list[str] = RATING_FIELD
+    period: list[date] = PERIOD_FIELD
+    interval: Interval | None = Field(None, description="The interval the periods are on; required with period")
+    sort: ReviewSort = ReviewSort.NEWEST
+    limit: int = Field(6, ge=1, le=MAX_REVIEWS)
+    offset: int = Field(0, ge=0, description="Skip this many, to see more")
+
+
+# --- the tools ----------------------------------------------------------------------------------
+
+def search_args(q: str | None, mode: Mode) -> dict[str, Any]:
+    return {"q": q.strip() if q and q.strip() else None, "search_mode": SearchMode(mode.value)}
+
+
+async def run_list_themes(context: ToolContext, given: ListThemesInput) -> dict[str, Any]:
+    listing = await list_themes(
+        kind=ThemeKind.DISCOVERED, include_candidates=True, recent_days=90,
+        **rating_filter_args(context, given.rating), period=starts(given.period),
+        interval=TrendInterval(given.interval.value) if given.interval else None,
+        **search_args(given.q, given.search_mode),
+        entity=context.entity, db=context.db, embedder=context.embedder,
+    )
+    return {
+        "classified_reviews": listing.classified_reviews,
+        "recent_window": f"the {listing.recent_days} days to {day(listing.as_of)}",
+        "general_reviews": listing.general.review_count,
+        "general_share_pct": percent(listing.general.share),
+        "themes": [theme_row(theme) for theme in listing.themes],
+        "emerging_topics": [theme_row(theme) for theme in listing.candidates or []],
+    }
+
+
+async def run_theme_changes(context: ToolContext, given: ThemeChangesInput) -> dict[str, Any]:
+    changes = await list_theme_changes(
+        interval=TrendInterval(given.interval.value),
+        period=starts([given.period])[0] if given.period else None,
+        compare_to=starts([given.compare_to])[0] if given.compare_to else None,
+        entity=context.entity, db=context.db,
+    )
+
+    def negative_pct(counts: SentimentCounts) -> float | None:
+        return percent(counts.negative / counts.total) if counts.total else None
+
+    return {
+        "interval": changes.interval,
+        "period": day(changes.period_start), "period_reviews": changes.current_reviews,
+        "compared_with": day(changes.previous_start), "compared_with_reviews": changes.previous_reviews,
+        "themes": [
+            {
+                "id": theme.id, "name": theme.name, "emerging_topic": theme.kind == ThemeKind.CANDIDATE,
+                "reviews": [theme.previous.total, theme.current.total],
+                "share_pct": [percent(theme.previous_share), percent(theme.current_share)],
+                "share_change_significant": theme.share_change_clear,
+                "share_change_p": theme.share_change_p,
+                "negative_pct_of_its_reviews": [negative_pct(theme.previous), negative_pct(theme.current)],
+                "negative_change_significant": theme.negative_change_clear,
+                "negative_change_p": theme.negative_change_p,
+            }
+            for theme in changes.themes
+        ],
+        "latest_periods": [
+            {"start": day(start.period_start), "reviews": start.reviews}
+            for start in changes.periods[-MAX_PERIODS_LISTED:]
+        ],
+        "note": "Pairs are [compared_with, period]. Shares are of each period's classified reviews.",
+    }
+
+
+async def run_theme_ratings(context: ToolContext, given: ThemeRatingsInput) -> dict[str, Any]:
+    ratings = await list_theme_ratings(rating_scale=None, entity=context.entity, db=context.db)
+    if ratings.scale is None:
+        raise ToolError("This entity's reviews have no ratings.")
+    return {
+        "scale": ratings.scale, "rated_reviews": ratings.rated_reviews,
+        "average": round(ratings.average, 2) if ratings.average is not None else None,
+        "themes": [
+            {
+                "id": theme.id, "name": theme.name, "emerging_topic": theme.kind == ThemeKind.CANDIDATE,
+                "rated_reviews": theme.rated_reviews,
+                "average_with": round(theme.average_with, 2),
+                "average_without": round(theme.average_without, 2) if theme.average_without is not None else None,
+                "effect_on_average": round(theme.effect, 3),
+                "significant": theme.significant, "p": theme.p_value,
+            }
+            for theme in ratings.themes
+        ],
+        "note": "effect_on_average: how far the theme's reviews move the overall average. An association, not a cause.",
+    }
+
+
+async def run_theme_trend(context: ToolContext, given: ThemeTrendInput) -> dict[str, Any]:
+    trend = await read_theme_trend(
+        theme_id=given.theme_id, interval=TrendInterval(given.interval.value),
+        **rating_filter_args(context, given.rating), **search_args(given.q, given.search_mode),
+        entity=context.entity, db=context.db, embedder=context.embedder,
+    )
+    return {
+        "theme_id": trend.theme_id, "interval": trend.interval,
+        "columns": ["period_start", "theme_reviews", "positive", "negative", "mixed", "neutral", "all_reviews_in_period"],
+        "rows": [
+            [day(point.period_start), point.sentiment.total, point.sentiment.positive, point.sentiment.negative,
+             point.sentiment.mixed, point.sentiment.neutral, point.period_reviews]
+            for point in trend.points
+        ],
+    }
+
+
+async def run_theme_reviews(context: ToolContext, given: ThemeReviewsInput) -> dict[str, Any]:
+    reviews = await list_theme_reviews(
+        theme_id=given.theme_id, sentiment=given.sentiment, period=starts(given.period),
+        interval=TrendInterval(given.interval.value) if given.interval else None,
+        **rating_filter_args(context, given.rating), **search_args(given.q, given.search_mode),
+        order=ReviewOrder.RELEVANCE, limit=given.limit, offset=given.offset,
+        entity=context.entity, db=context.db, embedder=context.embedder,
+    )
+    context.shown.update(review.id for review in reviews)
+    return {
+        "reviews": [
+            {"id": review.id, "rating": review.rating, "date": day(review.review_date),
+             "sentiment": review.sentiment, "text": review_text(review.title, review.text)}
+            for review in reviews
+        ],
+        "order": "most typical of the theme first, mixing its sentiments in proportion",
+    }
+
+
+async def run_search_reviews(context: ToolContext, given: SearchReviewsInput) -> dict[str, Any]:
+    if given.sentiment and given.theme_id is None:
+        raise ToolError("sentiment needs theme_id.")
+    theme = [f"{given.theme_id}:{','.join(given.sentiment)}" if given.sentiment else str(given.theme_id)] if given.theme_id else []
+    arguments = dict(
+        theme=theme, match=Match.ANY, **rating_filter_args(context, given.rating), period=starts(given.period),
+        interval=TrendInterval(given.interval.value) if given.interval else None,
+        sort=Sort(given.sort.value), limit=given.limit, offset=given.offset,
+        entity=context.entity, db=context.db, embedder=context.embedder,
+    )
+    searched = search_args(given.q, given.search_mode)
+    note = None
+    try:
+        reviews = await list_reviews(**arguments, **searched)
+    except HTTPException as error:
+        # Meaning needs embeddings (409 when the reviews have none, 503 without Voyage): fall back to words.
+        if searched["search_mode"] != SearchMode.MEANING or error.status_code not in (409, 503):
+            raise
+        reviews = await list_reviews(**arguments, q=searched["q"], search_mode=SearchMode.WORDS)
+        note = "Search by meaning isn't available for this entity, so this searched the words only."
+    context.shown.update(review.id for review in reviews)
+    result: dict[str, Any] = {
+        "reviews": [
+            {"id": review.id, "rating": review.rating, "date": day(review.review_date),
+             "themes": {tag.name: tag.sentiment for tag in review.themes},
+             "text": review_text(review.title, review.text)}
+            for review in reviews
+        ],
+    }
+    if note:
+        result["note"] = note
+    return result
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    label: str            # what the chat panel shows while it runs
+    description: str
+    schema: type[BaseModel]
+    run: Callable[[ToolContext, Any], Awaitable[dict[str, Any]]]
+
+
+TOOLS = [
+    Tool(
+        "list_themes", "Counting themes",
+        "The themes and emerging topics with review counts, shares and sentiment, counted over only the "
+        "reviews the filters select (ratings, periods, a search). The overview already has the unfiltered "
+        "counts; use this for a subset, such as the low-rated reviews or one year.",
+        ListThemesInput, run_list_themes,
+    ),
+    Tool(
+        "theme_changes", "Comparing periods",
+        "How each theme's share of reviews, and the negative share of its own reviews, changed between two "
+        "periods, with significance tests corrected for testing every theme. By default the latest period "
+        "with enough reviews against the one before. Also lists the latest periods to choose from.",
+        ThemeChangesInput, run_theme_changes,
+    ),
+    Tool(
+        "theme_ratings", "Comparing ratings by theme",
+        "For each theme, the average rating of the reviews that raise it against the reviews that don't, "
+        "its effect on the overall average, and whether the difference is significant. Most negative effect first.",
+        ThemeRatingsInput, run_theme_ratings,
+    ),
+    Tool(
+        "theme_trend", "Reading a theme's trend",
+        "One theme's reviews per period by sentiment, with the entity's reviews in each period (for its share).",
+        ThemeTrendInput, run_theme_trend,
+    ),
+    Tool(
+        "theme_reviews", "Reading reviews",
+        "The reviews that raise one theme, most typical first, optionally one sentiment, ratings, periods or a search. "
+        "Use these to say what reviewers say about it, and cite them.",
+        ThemeReviewsInput, run_theme_reviews,
+    ),
+    Tool(
+        "search_reviews", "Searching reviews",
+        "Reviews matching a search (by meaning by default, so it finds reviews that say it in other words), "
+        "optionally within one theme, ratings or periods, with the themes each raises. Use it for topics "
+        "that aren't a theme, or to list reviews by rating or date.",
+        SearchReviewsInput, run_search_reviews,
+    ),
+]
+TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
+
+
+def tool_definitions() -> list[dict[str, Any]]:
+    """The tools as the Messages API takes them (not strict: see the module's docstring)."""
+    return [
+        {"name": tool.name, "description": tool.description, "input_schema": transform_schema(tool.schema)}
+        for tool in TOOLS
+    ]
+
+
+async def run_tool(context: ToolContext, name: str, raw_input: Any) -> tuple[str, bool]:
+    """Run one tool call: (the result as text, whether it is an error)."""
+    tool = TOOLS_BY_NAME.get(name)
+    if tool is None:
+        return f"There is no tool called {name}.", True
+    try:
+        given = tool.schema.model_validate(raw_input)
+        result = await tool.run(context, given)
+    except ValidationError as error:
+        return f"Invalid input: {error.errors(include_url=False)}", True
+    except ToolError as error:
+        return str(error), True
+    except HTTPException as error:
+        if error.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
+            return f"Not available right now: {error.detail}", True
+        return str(error.detail), True
+    content = json.dumps(result, ensure_ascii=False, default=str, separators=(",", ":"))
+    context.results.append(content)
+    return content, False

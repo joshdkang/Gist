@@ -7,7 +7,7 @@ from auth import get_current_user
 from config import settings
 from database import engine
 from models import User
-from routers import entities, exports, imports, ratings, reviews, runs, themes
+from routers import chat, entities, exports, imports, ratings, reviews, runs, themes
 
 # Tables are created by Alembic migrations (alembic upgrade head), not by the app.
 @asynccontextmanager
@@ -20,11 +20,12 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
     # The CSV exports name their file here; a browser hides the header from scripts unless exposed.
     expose_headers=["Content-Disposition"],
 )
+app.include_router(chat.router)
 app.include_router(entities.router)
 app.include_router(exports.router)
 app.include_router(imports.router)

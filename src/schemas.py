@@ -8,6 +8,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from models import (
+    ChatFeedback,
+    ChatRole,
+    ChatStatus,
     Entity,
     ImportStatus,
     RunStatus,
@@ -375,3 +378,66 @@ class ThemeTrend(BaseModel):
 
 # ReviewFacets names RatingSummary, which is defined after it.
 ReviewFacets.model_rebuild()
+
+
+# --- chat ---------------------------------------------------------------------------------------
+
+MAX_QUESTION_CHARS = 2000
+MAX_FEEDBACK_COMMENT_CHARS = 1000
+
+
+class ChatQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    conversation_id: int | None = Field(
+        default=None, description="Continue this conversation; leave out to start a new one"
+    )
+
+    @field_validator("question")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Ask a question.")
+        return value.strip()
+
+
+class ChatCitation(BaseModel):
+    id: int
+    title: str | None
+    snippet: str
+    rating: float | None
+    review_date: datetime | None
+
+
+class ChatMessageOut(BaseModel):
+    id: int
+    role: ChatRole
+    content: str = Field(description="An answer cites reviews as [r:ID]; each ID is in `citations`")
+    status: ChatStatus
+    citations: list[ChatCitation] = []
+    feedback: ChatFeedback | None = None
+    feedback_comment: str | None = None
+    created_at: datetime
+
+
+class ChatConversationOut(BaseModel):
+    id: int
+    entity_id: int
+    created_at: datetime
+    updated_at: datetime
+    messages: list[ChatMessageOut]
+
+
+class ChatFeedbackIn(BaseModel):
+    rating: ChatFeedback | None = Field(description="up, down, or null to clear")
+    comment: str | None = Field(default=None, max_length=MAX_FEEDBACK_COMMENT_CHARS)
+
+    @field_validator("comment")
+    @classmethod
+    def blank_is_none(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class ChatFeedbackOut(BaseModel):
+    message_id: int
+    feedback: ChatFeedback | None
+    feedback_comment: str | None

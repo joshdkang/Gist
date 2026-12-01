@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     max_entities_per_user: int = 20
     max_runs_per_user_per_day: int = 20
 
+    # The chat assistant (chat.py). Chat about the public samples costs money too, so besides each
+    # user's daily questions there is a ceiling on the day's spend across everyone (UTC days).
+    chat_model: str = "claude-sonnet-5-5"
+    chat_questions_per_user_per_day: int = 10
+    chat_daily_spend_ceiling_usd: float = 5.0
+
     model_config = SettingsConfigDict(
         env_file=Path(__file__).parent / "../.env",
         env_file_encoding="utf-8",

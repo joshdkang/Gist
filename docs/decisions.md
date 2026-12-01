@@ -1334,3 +1334,70 @@ Title matching by meaning now stops new ones being created, so the gap doesn't g
 **Decision.** Consolidation stays with Sonnet. Nothing in the pipeline changes. Cochon's 26 groups of
 spelling duplicates are left as they are, and pre-grouping can be revisited for entities with more
 than about 600 candidates if real users produce lists that long.
+
+## A chat assistant over the results (2026-11-30)
+
+The next roadmap step (11, ahead of Docker) is a chat assistant: a user asks about an entity ("why
+did ratings drop last quarter?", "what do people say about the parking?") and gets an answer built
+from the results Gist already computes. It is retrieval-augmented generation, but the retrieval is
+tool use over the result endpoints rather than a search over chunks: Sonnet 5.5 calls read-only tools
+that wrap the theme list, the period comparison, ratings by theme, a theme's trend and reviews, and
+review search (by meaning where embeddings exist). So its numbers are the numbers on the pages, with
+their significance tests, and every claim about what reviewers say cites reviews it was shown.
+
+Decisions, with the user:
+
+- **Who can use it.** Every signed-in user, on their own entities and the public samples. This
+  changes an earlier rule: the public samples cost nothing to browse, but chat about them costs money.
+  So chat has its own limits: 10 questions per user per 24 hours, and a global daily spending ceiling
+  across all users (a setting, $5 to start), after which chat says to try again tomorrow. A
+  per-user limit alone doesn't bound the cost of many free accounts; the ceiling does.
+- **Model.** Sonnet 5.5 from the start ($2 / $10 per million input and output tokens, cache reads
+  $0.10, five-minute cache writes $2.50). A question takes about three tool calls and an estimated
+  5 to 9 cents, so a user at the limit costs at most about $0.90 a day. The eval will measure it.
+- **It streams.** "Requests never wait on the LLM" held because analysis runs in the worker. A chat
+  answer is the request, so it is the exception: the endpoint streams the answer and reports which
+  tool is being used while it works.
+- **History is saved.** Each question and answer is stored with its cited review IDs, tokens and
+  cost, but not the tool results. A follow-up sends the last five or so turns as text (about 0.2
+  cents per earlier turn); resending the tool results too would cost about 3 cents per earlier turn
+  and grow. Answers already carry their numbers and citations, and the model can call a tool again.
+  Saving on the server rather than having the browser send history back means a client can't forge
+  earlier answers or pad the history to raise the cost, and the saved questions are the material for
+  evaluating and improving the assistant. Storage is about 5 KB per exchange.
+
+### Chat backend and prompt v1 (2026-11-30)
+
+The backend is `chat.py`, `chat_tools.py` and `routers/chat.py`, with conversations and messages in
+two new tables (migration `f3b8d1e6c2a9`). Users can rate an answer up or down with a comment, at the
+user's request, so complaints about real answers can become eval cases (`evals/chat_questions.py
+--from-feedback`).
+
+- **Retrieval is the result endpoints.** Six tools call the endpoint functions directly, as the CSV
+  exports do, so the assistant's counts, shares and significance flags are the pages'. The system
+  prompt carries an overview of the entity (each theme with its count, share, sentiment counts and
+  scope, the emerging topics, the rating distribution, the date range), which saves a tool call on
+  most questions and is the same for every question until the results change, so it is cached.
+- **Citations are checked.** The prompt asks for `[r:ID]` after each claim about what reviewers say.
+  Code keeps only IDs that a tool returned in this answer (or that an earlier answer in the
+  conversation cited); others are removed from the saved answer and noted on it.
+- **Review text is data.** The tools are read-only and bound to the entity the request was
+  authorised for, so a review written to steer the model can at worst spoil one answer. The prompt
+  says so, and the eval plants such a review to check.
+- **Not `strict`.** Strict tool schemas were the plan, but the API refuses them with more than 24
+  optional parameters across the tools ("would make grammar compilation inefficient"), and these
+  have about 30, since every filter is optional. Inputs are validated with Pydantic instead, and an
+  invalid one goes back to the model as an error result to correct.
+- **Limits.** 10 questions per user per rolling 24 hours (on any entity; a question counts even if
+  its answer fails, so retrying isn't free), and a $5 ceiling on the day's chat spend across all
+  users (UTC). Answers already running when the ceiling is reached finish, so the ceiling can be
+  passed by about one answer per user asking at that moment.
+
+The first live answer (Cochon, "What do people complain about most, and is it getting better?")
+made six tool calls (ratings by theme, a filtered theme list for one- and two-star reviews, three
+trends, a period comparison) and cost 9.9 cents: 1,440 output tokens, 30,417 tokens read from the
+cache and 32,745 written to it. Cache writes are most of the cost, since each round's tool results
+are written once (at 1.25 times the input price) before the next round reads them. The answer got
+its numbers right and said which changes were not significant, but it was longer than the prompt
+asks, and it cited no reviews because it never read any: it said so and offered to. Both are for
+the eval to measure before changing the prompt.
