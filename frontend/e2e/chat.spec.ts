@@ -103,7 +103,11 @@ test.describe("chat", () => {
     expect(page.url()).toBe(url);
 
     await answer.getByRole("button", { name: "Bad answer" }).click();
-    await answer.getByRole("textbox", { name: "What was wrong with this answer" }).fill("Too vague");
+    const comment = answer.getByRole("textbox", { name: "What was wrong with this answer" });
+    const commentBox = await comment.boundingBox();
+    const sendBox = await answer.getByRole("button", { name: "Send" }).boundingBox();
+    expect(sendBox?.height).toBe(commentBox?.height);
+    await comment.fill("Too vague");
     await answer.getByRole("button", { name: "Send" }).click();
     await expect(answer.getByRole("button", { name: "Bad answer" })).toHaveAttribute("aria-pressed", "true");
     expect(feedback).toEqual([

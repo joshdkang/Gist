@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { buttonSecondary, ErrorNote } from "@/components/ui";
+import { ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { numberCitations } from "@/lib/chat";
 import { formatDate } from "@/lib/format";
@@ -180,7 +180,11 @@ function Feedback({ entityId, message, onChange }: { entityId: string; message: 
             aria-label="What was wrong with this answer"
             className="h-9 min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-2.5 text-sm"
           />
-          <button type="submit" className={`${buttonSecondary} h-9 px-3 text-sm`}>
+          {/* Its own classes rather than buttonSecondary's, whose h-11 would win over an added h-9. */}
+          <button
+            type="submit"
+            className="inline-flex h-9 items-center rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg"
+          >
             Send
           </button>
         </form>
