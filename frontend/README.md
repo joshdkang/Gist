@@ -84,6 +84,21 @@ frontend's origin (the default allows `http://localhost:3000`).
   app header is hidden when printing. The printed page has no top or bottom margin, so the browser can't add
   its own headers and footers (date, title, address); the report pads itself on every page instead
   (`.print-report`).
+- **Chat window** (`components/ChatWindow.tsx`): the chat assistant, opened from an "Ask about these
+  reviews" button in the bottom right corner of every page of an analysed entity, as help windows on
+  shopping sites are. It lives in the entity's layout (`entities/[entityId]/layout.tsx`), so the
+  conversation, and an answer still being written, carry on from page to page within the entity; closing
+  it (×, Escape) only hides it. It is 440px wide and nearly the window's height, fills the screen on a
+  phone, and is left out of print. It opens on the user's latest conversation about the entity
+  (`GET .../chat`), and New conversation starts another. The answer is read as a stream (`streamAnswer` in
+  `src/lib/chat.ts`: a POST, so `fetch` rather than `EventSource`, which can't send the token): the tool
+  running is shown until text arrives, and a `discard` event clears text written before a tool call.
+  Citations (`[r:ID]`) become numbered buttons that open and highlight the cited reviews listed under the
+  answer, without changing the page's URL (`components/ChatAnswer.tsx`). Answers are markdown, rendered
+  with react-markdown, which never renders raw HTML; links other than citations are shown as plain text,
+  since answers quote reviews. Each finished answer has thumbs up and down, a thumbs down asking
+  optionally what was wrong. A limit reached (429, 503) is shown as the API words it, and the question
+  stays in the box.
 - **Upload** reads the CSV in the browser (Papa Parse) to count rows, guess the column mapping (the review
   text is the column with the longest values) and the rating scale, and preview the first rows. The API
   re-checks everything.
@@ -97,12 +112,12 @@ frontend's origin (the default allows `http://localhost:3000`).
 ## Tests
 
 - `npm test`: unit tests (Vitest) of the plain logic: the filter and URL helpers, period wording, search
-  terms, shares and changes. They need nothing running.
+  terms, shares and changes, and the chat's event stream and citation numbering. They need nothing running.
 - `npm run test:e2e`: end-to-end tests (Playwright, `e2e/`) against the running app, the frontend here and
   the API from `src/`. They sign in once (`e2e/auth.setup.ts`) as the account in `E2E_EMAIL` and
   `E2E_PASSWORD` (make one with `src/create_user.py`; without them every test is skipped) and read the
-  public sample in `E2E_ENTITY` (default Cochon), which must be analyzed. They cover the entity page's
+  public sample in `E2E_ENTITY` (default Cochon), which must be analyzed. They cover the chat window (with the API's chat replaced by a scripted answer, so it costs nothing), the entity page's
   filters, a theme's page, All reviews (themes with sentiments, any and all, periods, sorting, export), the
-  period comparison, and on a phone's width that every page fits and the mobile layout. They check
+  period comparison, and on a phone's width that every page fits, the mobile layout, and the chat window filling the screen. They check
   behaviour, not exact counts, so they hold as the data changes. `E2E_BASE_URL` and `E2E_CHANNEL` (a browser
   such as `msedge`; Edge by default on Windows) are optional.

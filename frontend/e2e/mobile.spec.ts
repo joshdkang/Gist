@@ -34,3 +34,15 @@ test("the mobile layout keeps theme cards, and All reviews opens its filters fro
   await filters.click();
   await expect(page.getByRole("group", { name: "Match" })).toBeVisible();
 });
+
+test("the chat window fills a phone's screen", async ({ page }) => {
+  await sampleEntityPath(page);
+  await page.getByRole("button", { name: "Ask about these reviews" }).click();
+  const window = page.getByRole("region", { name: /^Ask about / });
+  await expect(window.getByRole("textbox", { name: "Your question" })).toBeVisible();
+  const box = await window.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(box?.width).toBe(viewport.width);
+  expect(box?.height).toBe(viewport.height);
+  expect(await scrollsSideways(page)).toBe(false);
+});

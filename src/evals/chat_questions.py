@@ -1,6 +1,6 @@
 """Evaluate the chat assistant on fixed questions, or list the answers users rated down.
 
-    python evals/chat_questions.py [--only N ...]       # the fixed questions (calls the API: about $1-2)
+    python evals/chat_questions.py [--only N ...]       # the fixed questions (calls the API: about $0.40)
     python evals/chat_questions.py --from-feedback      # answers rated down, and the share rated up or down
 
 The fixed questions cover Cochon (a restaurant) and NPR News (an app): an overview, a change

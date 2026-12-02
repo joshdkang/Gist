@@ -251,3 +251,37 @@ export interface ReviewFacets {
   /** Reviews per period under every filter but the period, oldest first (periods without reviews left out). */
   periods: { period_start: string; reviews: number }[];
 }
+
+// The chat assistant (src/routers/chat.py).
+
+export type ChatRole = "user" | "assistant";
+export type ChatStatus = "complete" | "failed" | "interrupted";
+export type ChatFeedback = "up" | "down";
+
+/** A review an answer cites as [r:ID]. */
+export interface ChatCitation {
+  id: number;
+  title: string | null;
+  snippet: string;
+  rating: number | null;
+  review_date: string | null;
+}
+
+export interface ChatMessage {
+  id: number;
+  role: ChatRole;
+  content: string;
+  status: ChatStatus;
+  citations: ChatCitation[];
+  feedback: ChatFeedback | null;
+  feedback_comment: string | null;
+  created_at: string;
+}
+
+export interface ChatConversation {
+  id: number;
+  entity_id: number;
+  created_at: string;
+  updated_at: string;
+  messages: ChatMessage[];
+}

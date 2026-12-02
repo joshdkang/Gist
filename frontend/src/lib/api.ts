@@ -20,8 +20,11 @@ function errorMessage(body: ErrorBody, fallback: string): string {
   return fallback;
 }
 
-/** Sends a request to the Gist API as the signed-in user, and turns failures into ApiErrors. */
-async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+/**
+ * Sends a request to the Gist API as the signed-in user, and turns failures into ApiErrors. Exported
+ * for the chat, which reads its answer as a stream rather than as JSON.
+ */
+export async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const { data } = await createClient().auth.getSession();
   const token = data.session?.access_token;
   if (!token) {
