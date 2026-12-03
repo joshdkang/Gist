@@ -16,6 +16,7 @@ what an answer may cite.
 """
 import enum
 import json
+import math
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, Awaitable, Callable
@@ -62,8 +63,33 @@ class ToolContext:
     results: list[str] = field(default_factory=list)  # every result given, for checking an answer's numbers
 
 
-def percent(fraction: float) -> float:
-    return round(100 * fraction, 1)
+def page_round(value: float) -> int:
+    """Rounds as JavaScript's Math.round does (halves up), which the pages use. Python's round()
+    sends halves to the even number, so 2.5 would become 2 here and 3 on the page."""
+    return math.floor(value + 0.5)
+
+
+def percent(fraction: float) -> str:
+    """A share as the pages show it (formatShare in frontend/src/lib/format.ts): a whole percentage
+    rounded once from the exact value, so the model copies it instead of rounding a rounded number
+    again. A share above zero that rounds to 0 is "<1%", with its first decimal in brackets."""
+    whole = page_round(100 * fraction)
+    if fraction > 0 and whole == 0:
+        return f"<1% ({round(100 * fraction, 1)}%)"
+    return f"{whole}%"
+
+
+def points(change: float) -> str:
+    """A change between two shares in percentage points, as the pages show it (formatChange):
+    "+3 pts", "−1 pt", "+<1 pt", "0 pts". Worked out from the exact shares, as the page does."""
+    rounded = page_round(100 * change)
+    if rounded == 0:
+        return "0 pts" if change == 0 else f"{'+' if change > 0 else '−'}<1 pt"
+    return f"{'+' if rounded > 0 else '−'}{abs(rounded)} {'pt' if abs(rounded) == 1 else 'pts'}"
+
+
+def share_of(part: int, whole: int) -> str | None:
+    return percent(part / whole) if whole else None
 
 
 def day(moment: datetime | None) -> str | None:
@@ -251,8 +277,16 @@ async def run_theme_changes(context: ToolContext, given: ThemeChangesInput) -> d
         entity=context.entity, db=context.db,
     )
 
-    def negative_pct(counts: SentimentCounts) -> float | None:
-        return percent(counts.negative / counts.total) if counts.total else None
+    def negative_share(counts: SentimentCounts) -> float | None:
+        return counts.negative / counts.total if counts.total else None
+
+    def negative_pct(counts: SentimentCounts) -> str | None:
+        share = negative_share(counts)
+        return None if share is None else percent(share)
+
+    def negative_change(theme) -> str | None:
+        before, now = negative_share(theme.previous), negative_share(theme.current)
+        return None if before is None or now is None else points(now - before)
 
     return {
         "interval": changes.interval,
@@ -263,9 +297,11 @@ async def run_theme_changes(context: ToolContext, given: ThemeChangesInput) -> d
                 "id": theme.id, "name": theme.name, "emerging_topic": theme.kind == ThemeKind.CANDIDATE,
                 "reviews": [theme.previous.total, theme.current.total],
                 "share_pct": [percent(theme.previous_share), percent(theme.current_share)],
+                "share_change": points(theme.current_share - theme.previous_share),
                 "share_change_significant": theme.share_change_clear,
                 "share_change_p": theme.share_change_p,
                 "negative_pct_of_its_reviews": [negative_pct(theme.previous), negative_pct(theme.current)],
+                "negative_change": negative_change(theme),
                 "negative_change_significant": theme.negative_change_clear,
                 "negative_change_p": theme.negative_change_p,
             }
@@ -275,7 +311,8 @@ async def run_theme_changes(context: ToolContext, given: ThemeChangesInput) -> d
             {"start": day(start.period_start), "reviews": start.reviews}
             for start in changes.periods[-MAX_PERIODS_LISTED:]
         ],
-        "note": "Pairs are [compared_with, period]. Shares are of each period's classified reviews.",
+        "note": "Pairs are [compared_with, period]. Shares are of each period's classified reviews. "
+        "Changes are in percentage points, worked out from the exact shares as the comparison page shows them.",
     }
 
 
@@ -309,10 +346,15 @@ async def run_theme_trend(context: ToolContext, given: ThemeTrendInput) -> dict[
     )
     return {
         "theme_id": trend.theme_id, "interval": trend.interval,
-        "columns": ["period_start", "theme_reviews", "positive", "negative", "mixed", "neutral", "all_reviews_in_period"],
+        "columns": [
+            "period_start", "theme_reviews", "positive", "negative", "mixed", "neutral", "all_reviews_in_period",
+            "share_of_period", "negative_share_of_its_reviews",
+        ],
         "rows": [
             [day(point.period_start), point.sentiment.total, point.sentiment.positive, point.sentiment.negative,
-             point.sentiment.mixed, point.sentiment.neutral, point.period_reviews]
+             point.sentiment.mixed, point.sentiment.neutral, point.period_reviews,
+             share_of(point.sentiment.total, point.period_reviews),
+             share_of(point.sentiment.negative, point.sentiment.total)]
             for point in trend.points
         ],
     }
@@ -379,7 +421,8 @@ async def run_count_reviews(context: ToolContext, given: CountReviewsInput) -> d
     matching = {day(period.period_start): period.reviews for period in facets.periods}
     chosen = {start.isoformat() for start in given.period}
     rows = [
-        [day(period.period_start), matching.get(day(period.period_start), 0), period.reviews]
+        [day(period.period_start), matching.get(day(period.period_start), 0), period.reviews,
+         share_of(matching.get(day(period.period_start), 0), period.reviews)]
         for period in every_period
         if not chosen or day(period.period_start) in chosen
     ]
@@ -388,7 +431,7 @@ async def run_count_reviews(context: ToolContext, given: CountReviewsInput) -> d
         "reviews": facets.total,
         "share_pct_of_all_classified": percent(facets.total / classified) if classified else None,
         "over_time": {
-            "columns": ["period_start", "reviews", "all_classified_reviews_in_period"],
+            "columns": ["period_start", "reviews", "all_classified_reviews_in_period", "share_of_period"],
             "rows": rows[-MAX_PERIODS_LISTED:],
             "earlier_periods_left_out": max(0, len(rows) - MAX_PERIODS_LISTED),
         },

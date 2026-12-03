@@ -203,7 +203,7 @@ async def test_count_reviews_counts_a_topic_over_time_with_its_ratings(call, see
     assert sum(row[1] for row in everything["over_time"]["rows"]) == page["total"]
     assert everything["ratings"]["average"] == 3.0
     # Service's ten negative reviews, all of which also raise Service; Price has 0, 3, 6 and 9.
-    assert negative["reviews"] == 10 and negative["share_pct_of_all_classified"] == 25.0
+    assert negative["reviews"] == 10 and negative["share_pct_of_all_classified"] == "25%"
     raised = {theme["name"]: theme["reviews"] for theme in negative["themes_they_raise"]}
     assert raised["Service"] == 10 and raised["Price"] == 4
     # The rating counts would describe other reviews than the ones chosen, so they are left out.
@@ -391,3 +391,18 @@ async def test_a_blank_or_long_question_is_refused(call, seeded, chat_setup):
 def test_citations_of_reviews_not_shown_are_removed():
     kept, cited, dropped = keep_citations("A [r:1][r:2], B [r:3] and [r:1].", {1, 3})
     assert kept == "A [r:1], B [r:3] and [r:1]." and cited == [1, 3] and dropped == [2]
+
+
+def test_shares_and_changes_are_rounded_as_the_pages_show_them():
+    """The same cases as formatShare and formatChange in the frontend's tests, plus a half, which
+    the pages round up and Python's round() would send to the even number."""
+    from chat_tools import percent, points
+
+    assert percent(0.2825) == "28%"
+    assert percent(0.125) == "13%"
+    assert percent(0.003) == "<1% (0.3%)"
+    assert percent(0) == "0%"
+    assert points(-0.1006) == "−10 pts"
+    assert points(0.01) == "+1 pt"
+    assert points(0.002) == "+<1 pt"
+    assert points(0) == "0 pts"

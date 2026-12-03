@@ -1791,3 +1791,26 @@ and 23 and the flagged sentences. Mistakes in the first run:
   for a share the tool showed as 8.5% is right: the exact share is 46 of 543, 8.47%, and the page
   shows 8%. (Corrected the same day: this first counted it as a rounding error. The tools' one
   decimal can mislead halves-up rounding; whole-number shares from the tools would avoid it.)
+
+### Chat prompt v9: shares and changes rounded once, in code, as the pages show them (2026-12-02)
+
+The tools gave shares to one decimal and v7's rule asked the model to round them again, halves up.
+A one-decimal share is already rounded, so a .5 can't be rounded correctly: Playlist and queue's
+8.5% is 8.47% (8% on the page) while Battery and background activity's 5.5% is 5.51% (6%). The
+model also subtracted rounded shares for a change, which can be a point off the page.
+
+The rounding moved into code (`chat_tools.py`): `percent` gives the page's string, a whole
+percentage rounded once from the exact value with halves up as JavaScript's `Math.round` does (not
+Python's `round`, which sends halves to the even number), and "<1%" with the first decimal in
+brackets for a share above zero that rounds to 0 ("<1% (0.3%)", which the user likes; the page shows
+"<1%"). `points` gives a change in percentage points as the comparison page's `formatChange` does,
+worked out from the exact shares: the comparison tool now gives `share_change` and
+`negative_change`. On Cochon's 2020-2021 comparison, Fish entrees' negative share went from 16% to
+24% but the change is "+7 pts" (16.1% to 23.5%), as on the page; subtracting the rounded shares
+would give 8. The trend tool gains each period's share of reviews and the negative share of the
+theme's own reviews, and `count_reviews` each period's share, so the model needn't divide either.
+The overview's shares come from the same helper. Nothing changes on the pages or in the endpoints,
+and the significance tests still run on the raw counts.
+
+Rule 5 now says to give percentages and changes exactly as the tools give them, without rounding
+again; a share the tools don't give is worked out from the counts as a whole number.
