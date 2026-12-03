@@ -1632,6 +1632,13 @@ and notes that other spellings aren't counted; case 4 now gets the noise count (
   filters (127, 116 negative); it says so.
 - Case 12 rounds Battery and background activity's 5.5% to 5%.
 
+**The eval checks every turn (2026-12-02).** It used to check and keep only a case's last answer, so
+the first turns of the two follow-up cases (8 and 18) went unchecked. Each turn is now checked on its
+own, with only its own tool results and the reviews it was shown (plus those earlier answers cited),
+as a request in the app is, and the report keeps each turn's tool results. The median answer length
+is now over every answer, not each case's last. Tried with a scripted model on case 8: a made-up
+number and an unseen citation in the first turn are flagged.
+
 **Found while doing this:** deleting a conversation deleted its messages, and both chat limits are
 counted from messages, so deleting one gave back its questions and took its cost off the day's total
 (the endpoint's docstring said the opposite; no page called it). Fixed the same day: deletion is soft
