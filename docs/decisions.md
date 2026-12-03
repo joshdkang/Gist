@@ -1749,5 +1749,9 @@ claim, the third run in a row. Read in full, with the figures checked by hand. M
   negatively), and takes its overlaps from a list narrowed by service words (119 reviews). v5 and
   v6 used exactly the screen's filters here; v7 slipped back, so the rule holds only some of the
   time.
-- Case 10 says four of the ten newest reviews, rated 2 to 3 stars, criticise price; five do, rated 1
-  to 3.
+- Case 10 says four of the ten newest reviews, "2 to 3 stars", criticise price, but one of the four it
+  lists is a 1-star review. The data tags five as negative on Price and portions; the fifth (56781,
+  2 stars) is about a sour catfish dish and mentions the price once in passing ("even though it was
+  $25+tax I couldn't eat it"), so four is a fair reading of the text and the tag is generous. The
+  star range is the only clear error. (Corrected the same day: this first said five criticise
+  price.)
