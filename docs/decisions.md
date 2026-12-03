@@ -1718,9 +1718,21 @@ two of the three earlier prompts with it, is encouraging but not proof; the flag
 The first run was read in full and its figures checked by hand; the second was read for the series
 claims (cases 5, 16, 19 and 22). Mistakes found in the first run:
 - Case 2 says three emerging topics that appeared only in the earlier quarter "each had a high share
-  of negative reviews"; Cracklins had 1 of 5 negative and Pork belly 1 of 4 (Menu variety and changes
-  2 of 3).
+  of negative reviews" (Cracklins 1 of 5, Pork belly 1 of 4, Menu variety and changes 2 of 3). On
+  reflection not a mistake: with 4 or 5 reviews one negative review is already 20-25%, and the answer
+  says in the same sentence that the counts are tiny.
 - Case 13 gives shares as 4.1% to 4.3% and 8.5% to 3.1%, and case 22 gives 2.8%, against the rule of
-  whole numbers.
+  whole numbers. Rounding has a cost (4.1% and 4.3% read as "from 4% to 4%", as v5 wrote, and 0.3%
+  would be 0%), but whole numbers are kept, to match the pages. See v7.
 Case 22 also counts exactly the screen's reviews (127, with 50 also raising Host stand and wait
 times), as v5 did.
+
+### Chat prompt v7: whole-number percentages, as on the pages (2026-12-02)
+
+v6 answers sometimes kept the tools' decimal (4.1%, 0.3%) against rule 5's whole numbers. One decimal
+everywhere, in the answers and on the pages, was considered for precision and then dropped: the
+user's decision is whole numbers everywhere. v7 keeps rule 5's rounding (halves up) and adds what the
+pages do with a small share (`formatShare` in `frontend/src/lib/format.ts`): a share above zero that
+rounds to 0 is "<1%", so Radiolab's 0.3% is "<1%", not 0%, and an answer's percentages match the
+pages. Close values can still round alike ("from 4% to 4%"); the counts beside them show the
+difference. Not yet evaluated.
