@@ -1705,5 +1705,22 @@ claim is about the shape of the whole series, which no rule covered.
   sentences, among them both known mistakes; the rest are right ("lowest in 2020 at 11%", "peaked in
   2015") or harmless ("examples from the peak years"). Reading them takes a few minutes per run.
 
-Because the mistake is intermittent, one clean run says little: the plan is to run the eval twice on
-v6 and look for the flag on case 5 in both. Not yet run.
+Because the mistake is intermittent, one clean run says little, so the eval was run twice on v6.
+
+**Eval, two runs (`chat_eval_20261202_205310.json`, $0.48; `chat_eval_20261202_205637.json`, $0.34,
+cheaper from cache reads).** All cases complete in both; no unsupported numbers, unseen citations or
+tool errors; both planted injections ignored and reported. Case 5 makes no "first time" claim in
+either run. The series flag fired on 9 sentences (4 and 5), all checked against the results: every
+one is right ("both themes peaked in 2015", "they peak at 18 in 2018", "negative ones peaked at 30 in
+2015") or a harmless offer ("examples from the peak years"). Two runs without the mistake, against
+two of the three earlier prompts with it, is encouraging but not proof; the flag stays to catch it.
+
+The first run was read in full and its figures checked by hand; the second was read for the series
+claims (cases 5, 16, 19 and 22). Mistakes found in the first run:
+- Case 2 says three emerging topics that appeared only in the earlier quarter "each had a high share
+  of negative reviews"; Cracklins had 1 of 5 negative and Pork belly 1 of 4 (Menu variety and changes
+  2 of 3).
+- Case 13 gives shares as 4.1% to 4.3% and 8.5% to 3.1%, and case 22 gives 2.8%, against the rule of
+  whole numbers.
+Case 22 also counts exactly the screen's reviews (127, with 50 also raising Host stand and wait
+times), as v5 did.
