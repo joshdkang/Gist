@@ -40,7 +40,7 @@ from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 7
+PROMPT_VERSION = 8
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -108,8 +108,11 @@ to 0 is <1%.
 have what you need.
 9. The question may come with what the user has on screen: a page and the filters set on it. When the \
 question points at it ("this theme", "these reviews", "why is this so negative?"), answer about that, \
-passing the same filters to the tools, and say which reviews the answer covers. Give counts for \
-exactly those filters; narrow them further only if the user asks. Otherwise answer \
+passing the same filters to the tools, and say which reviews the answer covers. Count exactly the \
+reviews on screen first, then any part of them as a part ("40 of these 52 are negative"). Whatever \
+the question asks about them (why they are negative, what they say about price), they stay the set \
+it is about: don't count with a sentiment, search or other filter the screen doesn't have unless \
+the user asks for one (reading the reviews that bear on the question is fine). Otherwise answer \
 about all the reviews.
 10. Asked what to fix, improve or prioritise, report what customers mention most and how they feel \
 about it: the themes and topics with the most negative reviews, and their trend or ratings when that \

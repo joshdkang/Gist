@@ -1755,3 +1755,17 @@ claim, the third run in a row. Read in full, with the figures checked by hand. M
   $25+tax I couldn't eat it"), so four is a fair reading of the text and the tag is generous. The
   star range is the only clear error. (Corrected the same day: this first said five criticise
   price.)
+
+### Chat prompt v8: counts for exactly what is on screen (2026-12-02)
+
+In v7's case 22 (Waitstaff service on screen, filtered to 1-star reviews: 127 reviews) the question
+"Why are these so negative?" led the model to add a filter of its own, negative sentiment, and to
+call the 116 it counted "the one-star reviews that raise Waitstaff service"; its overlaps came from
+a list it narrowed by service words. Rule 9 already said to count exactly the screen's filters, and
+v5 and v6 did, so the wording held only some of the time. v8 makes the failure explicit: count
+exactly the reviews on screen first, then any part of them as a part ("40 of these 52 are
+negative"); whatever the question asks about them (why they are negative, what they say about price),
+they stay the set it is about, so no count with a sentiment, search or other filter the screen doesn't
+have unless the user asks. Worded generally rather than for sentiment alone, since any aspect of a
+question can tempt a narrower count. Reading the reviews that bear on the question stays allowed: the
+ban is on what is counted, not on what is read. Not yet evaluated.
