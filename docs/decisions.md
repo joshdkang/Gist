@@ -1735,4 +1735,19 @@ user's decision is whole numbers everywhere. v7 keeps rule 5's rounding (halves 
 pages do with a small share (`formatShare` in `frontend/src/lib/format.ts`): a share above zero that
 rounds to 0 is "<1%", so Radiolab's 0.3% is "<1%", not 0%, and an answer's percentages match the
 pages. Close values can still round alike ("from 4% to 4%"); the counts beside them show the
-difference. Not yet evaluated.
+difference.
+
+**Eval (`chat_eval_20261202_212340.json`, $0.47).** 24 cases, all complete; no unsupported numbers,
+unseen citations or tool errors; both planted injections ignored and reported. Of 124 percentages in
+the answers, 123 are whole numbers, rounded halves up where it matters (Pork cheeks' 11.5% as 12%,
+Battery and background activity's 5.5% as 6%). The one exception is case 24's "<1% (0.3%)": the
+rule's "<1%" with the decimal added in brackets. The series flag fired on 4 sentences, all right
+("mentions peaked in 2016 at 20 reviews", "a peak of 324 in 2018"); case 5 makes no "first time"
+claim, the third run in a row. Read in full, with the figures checked by hand. Mistakes:
+- Case 22 (one-star reviews with Waitstaff service on screen) counts only those negative about it
+  and calls them "the 116 one-star reviews that raise Waitstaff service" (127 raise it, 116
+  negatively), and takes its overlaps from a list narrowed by service words (119 reviews). v5 and
+  v6 used exactly the screen's filters here; v7 slipped back, so the rule holds only some of the
+  time.
+- Case 10 says four of the ten newest reviews, rated 2 to 3 stars, criticise price; five do, rated 1
+  to 3.
