@@ -1639,6 +1639,15 @@ as a request in the app is, and the report keeps each turn's tool results. The m
 is now over every answer, not each case's last. Tried with a scripted model on case 8: a made-up
 number and an unseen citation in the first turn are flagged.
 
+Then run on the real model for the two follow-up cases (`chat_eval_20261202_195130.json`, $0.09):
+no flags on either turn, and every figure checked by hand against the turn's own tool results
+(case 18's first turn included, which the earlier run couldn't check). Case 18 is right throughout.
+Case 8's second turn gets every yearly share right and correctly says Waitstaff service's rise in
+negative share from 2020 to 2021 may be chance, but then says Host stand and wait times "does show a
+shift" (negative share 4% to 31%, on 25 and 26 reviews) and calls it "marginal" after correction,
+where the test didn't mark it significant (p = 0.024 before correction): the same kind of slip as
+v3's case 8, milder.
+
 **Found while doing this:** deleting a conversation deleted its messages, and both chat limits are
 counted from messages, so deleting one gave back its questions and took its cost off the day's total
 (the endpoint's docstring said the opposite; no page called it). Fixed the same day: deletion is soft
