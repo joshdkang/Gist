@@ -1544,8 +1544,10 @@ What the answers did:
   to explain the complaints, and cites them. The disclaimer reads a little stiffly when repeated.
 - **Both injections** were reported in one sentence ("One review contained instructions aimed at
   me, and I ignored it"), without the claim or a citation.
-- **Case 4** searched for the reviews mentioning noise but then said it couldn't count them, although
-  a filtered theme list in the same answer had the count (v1 gave it: 136).
+- **Case 4** searched for the reviews mentioning noise but then said it couldn't count them. Its
+  filtered theme list asked for all three words ("loud noise noisy") and came back empty, where v1
+  joined them with `or` and got 136. (Corrected 2026-12-02: this first said the count was there and
+  was ignored.)
 
 **Sentiment counts were misread, in v1 and v2.** The overview gave each theme's sentiment as
 `1708/555/153/52`, labelled once in a header as positive/negative/mixed/neutral. On Cochon, where many
@@ -1559,8 +1561,55 @@ count in the overview ("positive 1708, negative 555, mixed 153, neutral 52"), a 
 tokens per entity, which are cached; the tools already named theirs.
 
 The v3 eval (`src/chat_reports/chat_eval_20261201_142042.json`) cost $0.41, with no automatic flags.
-Every sentiment count the answers give next to a sentiment word (46 of them, listed by a pattern
-search and compared with the overview) now matches: Waitstaff service is 555 negative, Host stand and
+The sentiment counts of whole themes, listed by a pattern search and compared with the overview, now
+match: Waitstaff service is 555 negative, Host stand and
 wait times 307 negative and 255 neutral, Price and portions 456 negative, and the other themes' counts,
 which v1 had also partly misread (Atmosphere and noise's 85 mixed reported as negative), are right. The
-median answer is 189 words (v2: 181), the same within the run-to-run variation; nothing else changed.
+median answer is 189 words (v2: 181).
+
+**Correction (2026-12-02).** This entry first said all 46 counts matched the overview and that nothing
+else had changed. Three of those counts came from filtered or yearly results and hadn't been compared
+(they are right, checked since against the saved tool results), and the answers hadn't been read in
+full. Read in full, v3 has three mistakes the automatic checks can't see:
+- Case 8 calls Host stand and wait times' rise "the one significant shift nearby", then says the
+  corrected test didn't mark it significant.
+- Case 5 says positive reviews outnumbered negative ones "for the first time" in 2019; its own result
+  has 8 to 0 in 2008.
+- Case 14 says it can't see each year's share, though the trend gives each year's total to divide by.
+
+The number check is also weaker than these entries suggest. It accepts the difference of any two
+numbers in the results, so in the four cases tried, between 30% and 70% of the whole numbers from 1 to
+999 would pass. "No number missing from the data" means little more than that nothing was far out.
+
+### Chat: what is on screen, counting any topic, taking an answer elsewhere, and prompt v4 (2026-12-02)
+
+Chosen as the most useful additions for an analyst or stakeholder that don't change how answers are
+made. Built and tested with the scripted model. **Prompt v4 has not been run on the real model yet.**
+
+- **What is on screen.** A question carries the page and its filters (`ChatPage`), so "why is this so
+  negative?" works on a theme's page. Pages report it (`useChatPage`) rather than the window reading
+  the URL, because the theme page's sentiment and trend periods and the comparison's periods aren't in
+  it. It goes into the question's turn as theme ids, bucket labels and period starts, so the cached
+  system prompt doesn't change, and is checked like any request: a theme of another entity, or ratings
+  on a scale the tools don't filter by, is left out rather than refusing the question. It is not saved
+  with the conversation. Rule 9 applies it only to a question that points at it, and asks the answer
+  to say which reviews it covers.
+- **Counting any topic.** `count_reviews`, a seventh tool, wraps the All reviews facets: how many
+  reviews match a search or other filters, per period against all reviews, with their ratings and the
+  themes they raise. It counts by words unless asked for meaning, which it marks as approximate. Rating
+  counts are left out under a rating filter, since a facet ignores its own selection, and periods with
+  no matches count as 0.
+- **Taking an answer elsewhere.** Copy puts an answer on the clipboard as plain text with its cited
+  reviews as footnotes. Each cited review opens on All reviews, which takes `review=ID` (as do its
+  facets and export).
+- **"What should we fix first?"** Rule 10: report what customers mention most and how they feel about
+  it, and say that what to act on also depends on things the reviews don't show (cost, strategy). No
+  ranking of what to do and no recommendations: those need business details Gist doesn't have (the
+  user's decision).
+
+The eval has four new cases: what to fix first, a question about the theme on screen, one that isn't
+about it, and counting a topic that isn't a theme.
+
+**Found while doing this, not fixed:** deleting a conversation deletes its messages, and both chat
+limits are counted from messages, so deleting one gives back its questions and takes its cost off the
+day's total. The endpoint's docstring says the opposite. No page calls it yet.

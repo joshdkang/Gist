@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 
 import { ChatWindow } from "@/components/ChatWindow";
+import { ChatPageProvider } from "@/lib/chatPage";
 import { useEntity } from "@/lib/queries";
 
 /**
@@ -14,9 +15,9 @@ export default function EntityLayout({ children }: { children: React.ReactNode }
   const { entityId } = useParams<{ entityId: string }>();
   const { data: entity } = useEntity(entityId);
   return (
-    <>
+    <ChatPageProvider>
       {children}
       {entity && entity.theme_count > 0 && <ChatWindow key={entityId} entityId={entityId} entityName={entity.name} />}
-    </>
+    </ChatPageProvider>
   );
 }

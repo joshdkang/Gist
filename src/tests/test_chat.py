@@ -186,6 +186,60 @@ async def test_text_written_before_a_tool_call_is_discarded(call, db, seeded, ch
     assert (await db.get(ChatMessage, done["message_id"])).content == "Service is the biggest theme."
 
 
+async def test_count_reviews_counts_a_topic_over_time_with_its_ratings(call, seeded, chat_setup):
+    client = chat_setup(ScriptedClient(
+        [tool("count_reviews", q="Seed", interval="year"),
+         tool("count_reviews", theme_id=seeded.service.id, sentiment=["negative"]),
+         tool("count_reviews", rating=["1"]),
+         tool("count_reviews", q="Seed", search_mode="meaning"),
+         tool("count_reviews", sentiment=["negative"])],
+        [text("Done.")],
+    ))
+    await ask(call, seeded.entity_id)
+    results = client.requests[1]["messages"][-1]["content"]
+    everything, negative, one_star, by_meaning = [json.loads(result["content"]) for result in results[:4]]
+    page = (await call("GET", f"/entities/{seeded.entity_id}/reviews/facets", params={"q": "Seed"})).json()
+    assert everything["reviews"] == page["total"]
+    assert sum(row[1] for row in everything["over_time"]["rows"]) == page["total"]
+    assert everything["ratings"]["average"] == 3.0
+    # Service's ten negative reviews, all of which also raise Service; Price has 0, 3, 6 and 9.
+    assert negative["reviews"] == 10 and negative["share_pct_of_all_classified"] == 25.0
+    raised = {theme["name"]: theme["reviews"] for theme in negative["themes_they_raise"]}
+    assert raised["Service"] == 10 and raised["Price"] == 4
+    # The rating counts would describe other reviews than the ones chosen, so they are left out.
+    assert one_star["reviews"] == 8 and "ratings" not in one_star
+    assert sum(row[1] for row in one_star["over_time"]["rows"]) == 8
+    assert "words only" in by_meaning["note"]        # no embedder in these tests
+    assert results[4]["is_error"] and "needs theme_id" in results[4]["content"]
+
+
+async def test_a_question_says_what_is_on_screen(call, seeded, chat_setup):
+    client = chat_setup(ScriptedClient([text("Ok.")], [text("Ok.")], [text("Ok.")]))
+    scale = {"type": "numeric", "min": 1, "max": 5}
+    page = {
+        "view": "theme", "themes": [{"id": seeded.service.id, "sentiments": ["negative"]}],
+        "rating": ["1", "2"], "rating_scale": scale, "interval": "year", "period": ["2024-01-01T00:00:00Z"],
+        "q": "slow", "search_mode": "words",
+    }
+
+    def sent(request: int) -> str:
+        return client.requests[request]["messages"][-1]["content"][-1]["text"]
+
+    await ask(call, seeded.entity_id, "Why is this so negative?", page=page)
+    for part in (f"Service (id {seeded.service.id}, negative only)", 'ratings: "1", "2"', "2024-01-01", 'search by words: "slow"'):
+        assert part in sent(0)
+    assert sent(0).endswith("Why is this so negative?")
+    # A theme of no such id, and a rating on a scale the tools don't filter by, are left out.
+    await ask(call, seeded.entity_id, "And?", page={
+        "view": "reviews", "themes": [{"id": 999999999}], "rating": ["9"], "rating_scale": {"type": "numeric", "min": 1, "max": 10}})
+    assert "On screen: the list of all reviews." in sent(1)
+    await ask(call, seeded.entity_id, "And now?")
+    assert "On screen" not in sent(2)
+    assert (await ask(call, seeded.entity_id, "Hi?", page={"view": "nowhere"})).status_code == 422
+    # The page is per request, so the cached system prompt doesn't change with it.
+    assert client.requests[0]["system"] == client.requests[2]["system"]
+
+
 async def test_a_bad_tool_input_goes_back_as_an_error_and_a_tool_error_is_readable(call, seeded, chat_setup):
     client = chat_setup(ScriptedClient(
         [tool("theme_reviews", theme_id="not a number"), tool("theme_changes", period="1999-01-01")],

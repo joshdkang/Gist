@@ -86,6 +86,21 @@ async def test_facets_count_what_each_choice_would_give(call, seeded):
     assert themes["Service"]["sentiments"]["negative"] == 3 and themes["Service"]["sentiments"]["positive"] == 7
 
 
+async def test_one_review_by_id(call, seeded):
+    wanted = seeded.review_ids[20]
+    path = f"/entities/{seeded.entity_id}"
+    reviews = (await call("GET", f"{path}/reviews", params={"review": wanted})).json()
+    assert [review["id"] for review in reviews] == [wanted]
+    body, themes = await facets(call, seeded, review=wanted)
+    assert body["total"] == 1 and (themes["Service"]["count"], themes["Price"]["count"]) == (1, 0)
+    # It combines with the other filters, and the export covers the same review.
+    none = (await call("GET", f"{path}/reviews", params={"review": wanted, "theme": str(seeded.price.id)})).json()
+    assert none == []
+    export = await call("GET", f"{path}/exports/reviews.csv", params={"review": wanted})
+    rows = list(csv.DictReader(io.StringIO(export.text.lstrip("\ufeff"))))
+    assert {row["review_id"] for row in rows} == {str(wanted)}
+
+
 async def test_bad_filters_are_refused_and_other_entities_hidden(call, seeded, bob):
     path = f"/entities/{seeded.entity_id}/reviews"
     assert (await call("GET", path, params={"theme": "abc"})).status_code == 422

@@ -18,8 +18,9 @@ which keeps the API's parsing of them; chat_tools validates each one before it r
 Prompt caching: the system prompt is the same for every question about an entity until its results
 change, and a breakpoint on it caches the tools and the system prompt together. A second breakpoint
 on the newest message lets each later round of the loop read the earlier rounds from the cache.
-Anything that changes per request (today's date) goes in the question's turn, not the system prompt.
+Anything that changes per request (today's date, what is on screen) goes in the question's turn, not the system prompt.
 """
+import json
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -33,12 +34,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from chat_tools import TOOLS_BY_NAME, ToolContext, percent, run_tool, tool_definitions
 from config import settings
-from models import ChatMessage, ChatRole, ChatStatus, Entity, Review, ThemeKind
+from models import ChatMessage, ChatRole, ChatStatus, Entity, Review, Theme, ThemeKind
 from rating_stats import rating_summary
 from routers.themes import list_themes
+from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 3
+PROMPT_VERSION = 4
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -98,6 +100,14 @@ whole numbers.
 7. Answer only questions about these reviews; politely decline anything else.
 8. Don't narrate your tool use or write anything before calling a tool; write the answer once you \
 have what you need.
+9. The question may come with what the user has on screen: a page and the filters set on it. When the \
+question points at it ("this theme", "these reviews", "why is this so negative?"), answer about that, \
+passing the same filters to the tools, and say which reviews the answer covers. Otherwise answer \
+about all the reviews.
+10. Asked what to fix, improve or prioritise, report what customers mention most and how they feel \
+about it: the themes and topics with the most negative reviews, and their trend or ratings when that \
+helps. Say in a sentence that what to act on first also depends on things the reviews don't show, \
+such as cost and strategy. Don't recommend actions or rank what to do.
 """
 
 
@@ -247,8 +257,49 @@ class AnswerFailed(Exception):
 REFUSED = "I can't help with that one. I can answer questions about what these reviews say."
 
 
-def question_turn(question: str, today: date) -> str:
-    return f"(Today is {today.isoformat()}.)\n\n{question}"
+def question_turn(question: str, today: date, on_screen: str = "") -> str:
+    notes = [f"(Today is {today.isoformat()}.)"] + ([f"({on_screen})"] if on_screen else [])
+    return "\n".join(notes) + f"\n\n{question}"
+
+
+VIEW_NAMES = {
+    ChatView.ENTITY: "the results page, with every theme",
+    ChatView.THEME: "a theme's page",
+    ChatView.REVIEWS: "the list of all reviews",
+    ChatView.CHANGES: "the comparison of two periods",
+    ChatView.SUMMARY: "the printable summary",
+}
+
+
+async def describe_page(db: AsyncSession, entity: Entity, page: ChatPage | None, main_scale: dict | None) -> str:
+    """What the user has on screen, in the tools' terms (theme ids, bucket labels, period starts). A
+    theme that isn't this entity's, or a rating filter on a scale the tools don't filter by, is left
+    out: a stale page shouldn't stop the question."""
+    if page is None:
+        return ""
+    parts = [f"On screen: {VIEW_NAMES[page.view]}"]
+    if page.themes:
+        chosen = {theme.id: theme.sentiments for theme in page.themes}
+        names = dict((await db.execute(
+            select(Theme.id, Theme.name).where(Theme.entity_id == entity.id, Theme.id.in_(chosen))
+        )).all())
+        listed = [
+            f"{names[theme_id]} (id {theme_id}{', ' + ' or '.join(sentiments) + ' only' if sentiments else ''})"
+            for theme_id, sentiments in chosen.items() if theme_id in names
+        ]
+        if listed:
+            joined = " and " if page.match == "all" else " or "
+            parts.append("themes: " + joined.join(listed))
+    if page.rating and page.rating_scale == main_scale:
+        parts.append("ratings: " + ", ".join(json.dumps(label, ensure_ascii=False) for label in page.rating))
+    if page.interval and page.period:
+        periods = ", ".join(start.date().isoformat() for start in page.period)
+        parts.append(f"periods ({page.interval} starts): {periods}")
+        if page.compare_to:
+            parts.append(f"compared with {page.compare_to.date().isoformat()}")
+    if page.q and page.q.strip():
+        parts.append(f"search by {page.search_mode}: {json.dumps(page.q.strip(), ensure_ascii=False)}")
+    return "; ".join(parts) + "."
 
 
 def with_breakpoint(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -277,6 +328,7 @@ async def answer_question(
     question: str,
     record: AnswerRecord,
     today: date,
+    on_screen: str = "",
 ) -> AsyncIterator[ChatEvent]:
     """Answer the question, yielding the text as it is written and each tool as it starts. Only the
     last round's text is the answer: when a round ends in tool calls, its text is dropped and
@@ -287,7 +339,7 @@ async def answer_question(
     for turn in history:
         messages.append({"role": "user", "content": turn.question})
         messages.append({"role": "assistant", "content": turn.answer})
-    messages.append({"role": "user", "content": question_turn(question, today)})
+    messages.append({"role": "user", "content": question_turn(question, today, on_screen)})
     tools = tool_definitions()
     system = system_blocks(overview)
 

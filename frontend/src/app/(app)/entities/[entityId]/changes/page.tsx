@@ -12,6 +12,7 @@ import { periodName } from "@/components/TrendChart";
 import { BackLink, card, ErrorNote, Loading, Page, PageTitle, Toggle } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatChange, formatNumber, formatShare as percent, negativeShare } from "@/lib/format";
+import { useChatPage } from "@/lib/chatPage";
 import { useLayout } from "@/lib/layout";
 import { useEntity, useThemeChanges } from "@/lib/queries";
 import type { ThemeChange, ThemeChanges } from "@/lib/types";
@@ -206,6 +207,13 @@ export default function ChangesPage() {
   const changes = useThemeChanges(entityId, interval, period, compareTo);
   // Desktop shows both changes in one sortable table; mobile keeps the list with its sort switch.
   const desktop = useLayout() === "desktop";
+  // The periods compared, as the API picked them when none was chosen.
+  useChatPage({
+    view: "changes",
+    interval,
+    ...(changes.data?.period_start && { interval: changes.data.interval, period: [changes.data.period_start] }),
+    ...(changes.data?.previous_start && { compare_to: changes.data.previous_start }),
+  });
 
   if (entity.error instanceof ApiError && entity.error.status === 404) {
     return (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { numberCitations, parseEvents } from "@/lib/chat";
+import { numberCitations, parseEvents, plainAnswer } from "@/lib/chat";
 
 describe("parseEvents", () => {
   it("returns complete events and keeps the incomplete rest", () => {
@@ -38,5 +38,19 @@ describe("numberCitations", () => {
     expect(numberCitations("Slow [r:5", "a-", true).markdown).toBe("Slow ");
     expect(numberCitations("Slow [", "a-", true).markdown).toBe("Slow ");
     expect(numberCitations("Slow [r:5", "a-", false).markdown).toBe("Slow [r:5");
+  });
+});
+
+describe("plainAnswer", () => {
+  const review = { id: 30, title: "Long wait", snippet: "We waited an hour.", rating: 2, review_date: "2021-06-01T00:00:00Z" };
+
+  it("drops the markdown and lists the cited reviews as footnotes", () => {
+    expect(plainAnswer("**Waiting** is the complaint [r:30].\n- Slow [r:30]", [review])).toBe(
+      "Waiting is the complaint [1].\n• Slow [1]\n\nReviews cited:\n[1] Long wait. We waited an hour. (Rated 2, Jun 1, 2021)",
+    );
+  });
+
+  it("writes a table as tab-separated rows, and no footnotes without citations", () => {
+    expect(plainAnswer("| Year | Share |\n|---|---:|\n| 2020 | **5%** |", [])).toBe("Year\tShare\n2020\t5%");
   });
 });

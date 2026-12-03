@@ -97,7 +97,10 @@ frontend's origin (the default allows `http://localhost:3000`).
   answer, without changing the page's URL (`components/ChatAnswer.tsx`). Answers are markdown, rendered
   with react-markdown, which never renders raw HTML; links other than citations are shown as plain text,
   since answers quote reviews. Each finished answer has thumbs up and down, a thumbs down asking
-  optionally what was wrong. A limit reached (429, 503) is shown as the API words it, and the question
+  optionally what was wrong. Copy puts an answer on the clipboard as plain text with its cited reviews as
+  footnotes (`plainAnswer`), and each cited review opens on All reviews (`?review=ID`). A question carries
+  what is on screen: each page says what it shows with `useChatPage` (`src/lib/chatPage.tsx`), since some
+  choices (a theme page's sentiment and periods, the periods compared) aren't in the URL. A limit reached (429, 503) is shown as the API words it, and the question
   stays in the box.
 - **Upload** reads the CSV in the browser (Papa Parse) to count rows, guess the column mapping (the review
   text is the column with the longest values) and the rating scale, and preview the first rows. The API
@@ -112,7 +115,7 @@ frontend's origin (the default allows `http://localhost:3000`).
 ## Tests
 
 - `npm test`: unit tests (Vitest) of the plain logic: the filter and URL helpers, period wording, search
-  terms, shares and changes, and the chat's event stream and citation numbering. They need nothing running.
+  terms, shares and changes, and the chat's event stream, citation numbering and copied text. They need nothing running.
 - `npm run test:e2e`: end-to-end tests (Playwright, `e2e/`) against the running app, the frontend here and
   the API from `src/`. They sign in once (`e2e/auth.setup.ts`) as the account in `E2E_EMAIL` and
   `E2E_PASSWORD` (make one with `src/create_user.py`; without them every test is skipped) and read the

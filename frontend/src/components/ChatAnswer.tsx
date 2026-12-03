@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
-import { numberCitations } from "@/lib/chat";
+import { numberCitations, plainAnswer } from "@/lib/chat";
 import { formatDate } from "@/lib/format";
 import type { ChatCitation, ChatFeedback, ChatMessage } from "@/lib/types";
 
@@ -62,19 +63,23 @@ export function AnswerText({
   );
 }
 
-/** The reviews an answer cites, numbered as in its text. */
+/** The reviews an answer cites, numbered as in its text, each with a link to it on All reviews. */
 function Sources({
+  entityId,
   cited,
   citations,
   open,
   onToggle,
   highlighted,
+  onOpenReview,
 }: {
+  entityId: string;
   cited: number[];
   citations: ChatCitation[];
   open: boolean;
   onToggle: (open: boolean) => void;
   highlighted: number | null;
+  onOpenReview: () => void;
 }) {
   const byId = new Map(citations.map((citation) => [citation.id, citation]));
   const reviews = cited.map((id) => byId.get(id)).filter((review): review is ChatCitation => review !== undefined);
@@ -110,7 +115,15 @@ function Sources({
             <span className="text-muted">
               {review.rating !== null && ` · Rated ${review.rating}`}
               {review.review_date && ` · ${formatDate(review.review_date)}`}
+              {" · "}
             </span>
+            <Link
+              href={`/entities/${entityId}/reviews?review=${review.id}`}
+              onClick={onOpenReview}
+              className="text-link hover:underline"
+            >
+              Open review
+            </Link>
           </li>
         ))}
       </ol>
@@ -118,7 +131,33 @@ function Sources({
   );
 }
 
-/** Thumbs up or down on an answer; a thumbs down asks, optionally, what was wrong. */
+/** Copies the answer as plain text, with its cited reviews as footnotes. */
+function CopyButton({ message }: { message: ChatMessage }) {
+  const [label, setLabel] = useState("Copy");
+  useEffect(() => {
+    if (label === "Copy") return;
+    const timer = setTimeout(() => setLabel("Copy"), 2000);
+    return () => clearTimeout(timer);
+  }, [label]);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(plainAnswer(message.content, message.citations));
+          setLabel("Copied");
+        } catch {
+          setLabel("Couldn't copy");
+        }
+      }}
+      className="rounded-lg border border-line-strong px-2 py-0.5 text-sm text-muted"
+    >
+      <span aria-live="polite">{label}</span>
+    </button>
+  );
+}
+
+/** Copying an answer, and a thumbs up or down on it; a thumbs down asks, optionally, what was wrong. */
 function Feedback({ entityId, message, onChange }: { entityId: string; message: ChatMessage; onChange: (message: ChatMessage) => void }) {
   const [asking, setAsking] = useState(false);
   const [comment, setComment] = useState(message.feedback_comment ?? "");
@@ -159,6 +198,7 @@ function Feedback({ entityId, message, onChange }: { entityId: string; message: 
   return (
     <div className="mt-2 flex flex-col gap-2">
       <div className="flex items-center gap-2">
+        <CopyButton message={message} />
         {thumb("up", "Good answer", "👍")}
         {thumb("down", "Bad answer", "👎")}
         {message.feedback && !asking && <span className="text-xs text-muted">Thanks for the feedback.</span>}
@@ -205,12 +245,15 @@ export function SavedAnswer({
   message,
   notice,
   onChange,
+  onOpenReview,
 }: {
   entityId: string;
   message: ChatMessage;
   /** Why a live answer stopped, as the API said it; a reloaded one says only that it stopped. */
   notice?: string;
   onChange: (message: ChatMessage) => void;
+  /** A cited review's link was followed. */
+  onOpenReview: () => void;
 }) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [highlighted, setHighlighted] = useState<number | null>(null);
@@ -232,11 +275,13 @@ export function SavedAnswer({
         </p>
       )}
       <Sources
+        entityId={entityId}
         cited={cited}
         citations={message.citations}
         open={sourcesOpen}
         onToggle={setSourcesOpen}
         highlighted={highlighted}
+        onOpenReview={onOpenReview}
       />
       {message.status === "complete" && <Feedback entityId={entityId} message={message} onChange={onChange} />}
     </div>

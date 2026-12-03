@@ -254,6 +254,20 @@ export interface ReviewFacets {
 
 // The chat assistant (src/routers/chat.py).
 
+/** What the user has on screen when they ask: the page and its filters, as the API's ChatPage takes it. */
+export interface ChatPage {
+  view: "entity" | "theme" | "reviews" | "changes" | "summary";
+  themes?: { id: number; sentiments: Sentiment[] }[];
+  match?: "any" | "all";
+  rating?: string[];
+  rating_scale?: RatingScale;
+  interval?: TrendInterval;
+  period?: string[];
+  compare_to?: string;
+  q?: string;
+  search_mode?: "words" | "meaning";
+}
+
 export type ChatRole = "user" | "assistant";
 export type ChatStatus = "complete" | "failed" | "interrupted";
 export type ChatFeedback = "up" | "down";

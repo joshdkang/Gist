@@ -7,6 +7,7 @@ import { AnswerText, SavedAnswer } from "@/components/ChatAnswer";
 import { ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { type ChatEvent, streamAnswer } from "@/lib/chat";
+import { useOnScreen } from "@/lib/chatPage";
 import type { ChatConversation, ChatMessage } from "@/lib/types";
 
 const MAX_QUESTION = 2000;
@@ -131,6 +132,7 @@ function Conversation({
     refetchOnWindowFocus: false,
   });
 
+  const onScreen = useOnScreen();
   const [conversationId, setConversationId] = useState<number | null>(null);
   const [shown, setShown] = useState<Shown[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -221,7 +223,7 @@ function Conversation({
     }
 
     try {
-      await streamAnswer(entityId, question, conversationId, onEvent, controller.signal);
+      await streamAnswer(entityId, question, conversationId, onScreen(), onEvent, controller.signal);
       // The stream ended without saying how: the API went away mid-answer.
       if (!finished) lost();
     } catch (caught) {
@@ -316,7 +318,16 @@ function Conversation({
                 </li>
               ) : (
                 <li key={message.id} className="rounded-2xl border border-line px-3.5 py-3">
-                  <SavedAnswer entityId={entityId} message={message} notice={notice} onChange={replace} />
+                  <SavedAnswer
+                    entityId={entityId}
+                    message={message}
+                    notice={notice}
+                    onChange={replace}
+                    // On a phone the window covers the page the link opens.
+                    onOpenReview={() => {
+                      if (!window.matchMedia("(min-width: 640px)").matches) onClose();
+                    }}
+                  />
                 </li>
               ),
             )}

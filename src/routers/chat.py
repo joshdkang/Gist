@@ -41,6 +41,7 @@ from chat import (
     ToolStarted,
     answer_question,
     build_context,
+    describe_page,
     configured_client,
     keep_citations,
     load_history,
@@ -256,6 +257,7 @@ async def ask(
         await db.flush()
         history = []
     overview, context = await build_context(db, entity, embedder)
+    on_screen = await describe_page(db, entity, body.page, context.rating_scale)
     db.add(ChatMessage(conversation_id=conversation.id, role=ChatRole.USER, content=body.question))
     conversation.updated_at = func.now()
     await db.commit()
@@ -283,7 +285,9 @@ async def ask(
         yield sse("conversation", {"id": conversation_id})
         failure: str | None = None
         try:
-            async for event in answer_question(client, context, overview, history, body.question, record, today()):
+            async for event in answer_question(
+                client, context, overview, history, body.question, record, today(), on_screen
+            ):
                 if isinstance(event, TextDelta):
                     yield sse("text", {"delta": event.text})
                 elif isinstance(event, ToolStarted):

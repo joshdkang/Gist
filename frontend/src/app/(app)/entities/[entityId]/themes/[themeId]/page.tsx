@@ -14,6 +14,7 @@ import { periodName, TrendChart, type TrendMode } from "@/components/TrendChart"
 import { BackLink, buttonSecondary, card, ErrorNote, INTERVALS, Loading, Page, Toggle } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { formatDate, formatNumber, formatPercent, SENTIMENTS, sentimentStyle } from "@/lib/format";
+import { pageFilters, useChatPage } from "@/lib/chatPage";
 import { useLayout } from "@/lib/layout";
 import { useEntity, useThemes } from "@/lib/queries";
 import {
@@ -121,6 +122,11 @@ function Reviews({
   // By relevance: on the theme's topic, varied, and in proportion to its sentiments (the API falls
   // back to newest when the entity's reviews aren't embedded).
   const [order, setOrder] = useState<"relevance" | "newest">("relevance");
+  useChatPage({
+    view: "theme",
+    themes: [{ id: theme.id, sentiments: filter === "all" ? [] : [filter] }],
+    ...pageFilters(ratingFilter, periods, search),
+  });
   const params = appendSearch(appendRatingFilter(new URLSearchParams({ limit: String(PAGE_SIZE) }), ratingFilter), search);
   const terms = searchTerms(search);
   if (filter !== "all") params.set("sentiment", filter);

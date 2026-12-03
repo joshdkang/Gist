@@ -12,6 +12,7 @@ import { Highlighted, searchTerms } from "@/components/SearchBox";
 import { BackLink, buttonSecondary, card, ErrorNote, Loading, Page, PageTitle } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { formatDate, formatNumber, sentimentStyle } from "@/lib/format";
+import { pageFilters, useChatPage } from "@/lib/chatPage";
 import { useLayout } from "@/lib/layout";
 import {
   appendPeriodsFilter,
@@ -29,6 +30,7 @@ import {
   appendThemeChoices,
   type Match,
   readMatch,
+  readReviewIds,
   readSort,
   readThemeChoices,
   type ReviewSort,
@@ -52,15 +54,18 @@ interface Filters {
   ratingFilter: RatingFilter | null;
   periodsFilter: PeriodsFilter | null;
   search: Search | null;
+  reviewIds: number[];
 }
 
 /** The filters as query parameters: the API's, which the page's URL uses too. */
-function filterParams({ themes, match, ratingFilter, periodsFilter, search }: Filters): URLSearchParams {
-  return appendThemeChoices(
+function filterParams({ themes, match, ratingFilter, periodsFilter, search, reviewIds }: Filters): URLSearchParams {
+  const params = appendThemeChoices(
     appendSearch(appendRatingFilter(appendPeriodsFilter(new URLSearchParams(), periodsFilter), ratingFilter), search),
     themes,
     match,
   );
+  for (const id of reviewIds) params.append("review", String(id));
+  return params;
 }
 
 function Tag({ tag, chosen, onToggle }: { tag: ReviewTag; chosen: boolean; onToggle: () => void }) {
@@ -146,9 +151,16 @@ export default function AllReviewsPage() {
       ratingFilter: readRatingFilter(searchParams),
       periodsFilter: readPeriodsFilter(searchParams),
       search: readSearch(searchParams),
+      reviewIds: readReviewIds(searchParams),
     }),
     [searchParams],
   );
+  useChatPage({
+    view: "reviews",
+    themes: [...filters.themes].map(([id, sentiments]) => ({ id, sentiments })),
+    match: filters.match,
+    ...pageFilters(filters.ratingFilter, filters.periodsFilter, filters.search),
+  });
   const sort = readSort(searchParams);
   const query = filterParams(filters).toString();
   // The period list's interval: the chosen periods', or the user's pick while none is chosen.
@@ -209,8 +221,15 @@ export default function AllReviewsPage() {
       ? [{ key: "period", label: capitalize(describePeriodsFilter(filters.periodsFilter)), remove: () => go({ periodsFilter: null }) }]
       : []),
     ...(filters.search ? [{ key: "search", label: capitalize(describeSearch(filters.search)), remove: () => go({ search: null }) }] : []),
+    ...(filters.reviewIds.length
+      ? [{
+          key: "review",
+          label: filters.reviewIds.length === 1 ? "One review" : `${filters.reviewIds.length} reviews`,
+          remove: () => go({ reviewIds: [] }),
+        }]
+      : []),
   ];
-  const clearAll = () => go({ themes: new Map(), ratingFilter: null, periodsFilter: null, search: null });
+  const clearAll = () => go({ themes: new Map(), ratingFilter: null, periodsFilter: null, search: null, reviewIds: [] });
   const joined = filters.themes.size > 1 ? ` (${filters.match} of the ticked themes)` : "";
 
   const panel = facets.data && (

@@ -9,6 +9,7 @@ import { SentimentBar, SentimentLegend } from "@/components/SentimentBar";
 import { periodName } from "@/components/TrendChart";
 import { BackLink, buttonPrimary, card, ErrorNote, Loading } from "@/components/ui";
 import { ApiError } from "@/lib/api";
+import { pageFilters, useChatPage } from "@/lib/chatPage";
 import { formatChange, formatDate, formatNumber, formatPercent, formatShare, negativeShare } from "@/lib/format";
 import { useEntity, useRatings, useThemeChanges, useThemeRatings, useThemes } from "@/lib/queries";
 import { describeFilters, filterQuery, readPeriodsFilter, readSearch } from "@/lib/periodFilter";
@@ -307,6 +308,7 @@ export default function SummaryPage() {
   const ratingFilter = useMemo(() => readRatingFilter(searchParams), [searchParams]);
   const periodsFilter = useMemo(() => readPeriodsFilter(searchParams), [searchParams]);
   const search = useMemo(() => readSearch(searchParams), [searchParams]);
+  useChatPage({ view: "summary", ...pageFilters(ratingFilter, periodsFilter, search) });
   const filtered = describeFilters(ratingFilter, periodsFilter, search);
   // The compared periods start as the link chose them (the period comparison passes its own, prefixed
   // so they don't clash with the period filter); a filter on one period compares that period with the

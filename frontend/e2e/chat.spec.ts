@@ -102,6 +102,21 @@ test.describe("chat", () => {
     await expect(answer.getByText(CITED.snippet)).toBeVisible();
     expect(page.url()).toBe(url);
 
+    // Copied as plain text, with the cited review as a footnote.
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await answer.getByRole("button", { name: "Copy" }).click();
+    await expect(answer.getByRole("button", { name: "Copied" })).toBeVisible();
+    const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
+    expect(copied).toBe(
+      `The biggest complaint is waiting [1].\n\nReviews cited:\n[1] ${CITED.title}. ${CITED.snippet} (Rated 2, Jun 1, 2021)`,
+    );
+
+    // A cited review opens on All reviews, with the conversation still there.
+    await answer.getByRole("link", { name: "Open review" }).click();
+    await page.waitForURL(/\/reviews\?review=501$/);
+    await expect(page.getByText("One review", { exact: true })).toBeVisible();
+    await expect(answer).toBeVisible();
+
     await answer.getByRole("button", { name: "Bad answer" }).click();
     const comment = answer.getByRole("textbox", { name: "What was wrong with this answer" });
     const commentBox = await comment.boundingBox();
@@ -125,6 +140,34 @@ test.describe("chat", () => {
     await expect(window.getByRole("button", { name: "What are the biggest complaints?" })).toHaveCount(0);
     await window.getByRole("button", { name: "New conversation" }).click();
     await expect(window.getByRole("button", { name: "What are the biggest complaints?" })).toBeVisible();
+  });
+
+  test("a question carries what is on screen", async ({ page }) => {
+    const asked: { page: Record<string, unknown> }[] = [];
+    await page.route(/\/entities\/\d+\/chat$/, async (route) => {
+      if (await passOn(route)) return;
+      if (route.request().method() === "POST") asked.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, headers: CORS, contentType: "application/json", body: "null" });
+    });
+    const entityPath = await sampleEntityPath(page);
+    await page.locator('main a[href*="/themes/"]').first().click();
+    await page.waitForURL(/\/themes\/\d+/);
+    const themeId = Number(/\/themes\/(\d+)/.exec(page.url())![1]);
+    // The sentiment chosen on a theme's page isn't in the URL.
+    await page.getByRole("group", { name: "Filter by sentiment" }).getByRole("button", { name: /^Negative/ }).click();
+    const window = await openChat(page);
+    const box = window.getByRole("textbox", { name: "Your question" });
+    await box.fill("Why are these so negative?");
+    await box.press("Enter");
+    await expect.poll(() => asked.length).toBe(1);
+    expect(asked[0].page).toEqual({ view: "theme", themes: [{ id: themeId, sentiments: ["negative"] }] });
+
+    await page.goto(`${entityPath}/reviews?q=wait`);
+    await expect(page.getByRole("heading", { name: /reviews?$/ }).first()).toBeVisible();
+    await (await openChat(page)).getByRole("textbox", { name: "Your question" }).fill("And these?");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => asked.length).toBe(2);
+    expect(asked[1].page).toEqual({ view: "reviews", themes: [], match: "any", q: "wait", search_mode: "words" });
   });
 
   test("a limit reached keeps the question to ask again", async ({ page }) => {

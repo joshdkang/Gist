@@ -17,6 +17,7 @@ import { ThemeTable } from "@/components/ThemeTable";
 import { BackLink, buttonPrimary, buttonSecondary, card, ErrorNote, Loading, Page, Toggle } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatDate, formatNumber, formatPercent } from "@/lib/format";
+import { pageFilters, useChatPage } from "@/lib/chatPage";
 import { useLayout } from "@/lib/layout";
 import { describeFilters, filterQuery, type PeriodsFilter, readPeriodsFilter, readSearch, type Search } from "@/lib/periodFilter";
 import {
@@ -267,6 +268,7 @@ export default function EntityPage() {
   // Ratings by theme are compared on the scale with the most ratings (the card lists it first).
   const themeRatings = useThemeRatings(entityId, ratings.data?.scales[0]?.scale);
   useRefreshWhenRunEnds(entityId, entity.data?.latest_run);
+  useChatPage({ view: "entity", ...pageFilters(ratingFilter, periodsFilter, search) });
 
   if (entity.error instanceof ApiError && entity.error.status === 404) {
     return (

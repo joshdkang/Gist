@@ -10,6 +10,7 @@ Both take the same filters, which combine:
   with any sentiment when none is given.
 - `match`: `any` (the default) keeps reviews that match any chosen theme; `all` those that match every one.
 - `rating` with `rating_scale`, `period` with `interval`, and `q`: as on the theme list.
+- `review`: repeatable, only the reviews with these ids (a chat answer's citation opens its review).
 
 Facet counts follow the usual rule that a facet's counts ignore its own selection, so they say what
 choosing another option would give. The one exception is themes under `match=all`: there each count
@@ -50,10 +51,15 @@ router = APIRouter(prefix="/entities/{entity_id}/reviews", tags=["reviews"])
 
 # The most themes one request may choose.
 MAX_THEMES = 50
+# And the most reviews one may name.
+MAX_REVIEW_IDS = 50
 THEME_DESCRIPTION = (
     "Only reviews that raise this theme: a theme id, optionally with the sentiments of its mentions to "
     "keep (12:negative,mixed). Repeatable; `match` says how several combine"
 )
+
+
+REVIEW_DESCRIPTION = "Only the reviews with these ids. Repeatable"
 
 
 class Match(enum.StrEnum):
@@ -113,14 +119,16 @@ class ReviewFilters:
         by_rating: ColumnElement[bool] | None,
         by_period: ColumnElement[bool] | None,
         by_search: ColumnElement[bool] | None,
+        review_ids: list[int] | None = None,
     ):
         self.per_review, self.combined = per_review_theme_sentiment(entity_id)
         self.entity_id = entity_id
         self.themes = themes
         self.match = match
-        self.not_rating = both(by_period, by_search)    # what the rating facet keeps
-        self.not_period = both(by_rating, by_search)    # what the period facet keeps
-        self.others = both(by_rating, by_period, by_search)   # every filter but the themes
+        by_review = Review.id.in_(review_ids) if review_ids else None
+        self.not_rating = both(by_period, by_search, by_review)    # what the rating facet keeps
+        self.not_period = both(by_rating, by_search, by_review)    # what the period facet keeps
+        self.others = both(by_rating, by_period, by_search, by_review)   # every filter but the themes
 
     def raises(self, theme_id: int, sentiments: list[Sentiment] | None = None) -> ColumnElement[bool]:
         """Review raises the theme, with one of `sentiments` (the theme's chosen ones by default)."""
@@ -161,12 +169,13 @@ async def review_filters(
     q: str | None,
     search_mode: SearchMode,
     embedder: Embedder | None,
+    review: list[int],
 ) -> ReviewFilters:
     """The request's filters. 422 for a bad filter, 404 for another entity's theme."""
     themes = await resolve_themes(db, entity, parse_themes(theme))
     return ReviewFilters(
         entity.id, themes, match, rating_filter(rating_scale, rating), period_filter(period, interval),
-        await review_search(db, entity.id, q, search_mode, embedder),
+        await review_search(db, entity.id, q, search_mode, embedder), review,
     )
 
 
@@ -190,6 +199,7 @@ async def list_reviews(
     interval: TrendInterval | None = Query(None, description=INTERVAL_DESCRIPTION),
     q: str | None = Query(None, description=SEARCH_DESCRIPTION),
     search_mode: SearchMode = Query(SearchMode.WORDS, description=SEARCH_MODE_DESCRIPTION),
+    review: list[int] = Query([], description=REVIEW_DESCRIPTION, max_length=MAX_REVIEW_IDS),
     sort: Sort = Query(Sort.NEWEST),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
@@ -199,7 +209,7 @@ async def list_reviews(
 ):
     """Classified reviews matching the filters, each with the themes it raises. Two queries: the page of
     reviews, then their themes."""
-    filters = await review_filters(db, entity, theme, match, rating, rating_scale, period, interval, q, search_mode, embedder)
+    filters = await review_filters(db, entity, theme, match, rating, rating_scale, period, interval, q, search_mode, embedder, review)
     reviews = (
         await db.scalars(select(Review).where(filters.condition()).order_by(*ORDER[sort]).limit(limit).offset(offset))
     ).all()
@@ -239,6 +249,7 @@ async def review_facets(
     interval: TrendInterval | None = Query(None, description=INTERVAL_DESCRIPTION),
     q: str | None = Query(None, description=SEARCH_DESCRIPTION),
     search_mode: SearchMode = Query(SearchMode.WORDS, description=SEARCH_MODE_DESCRIPTION),
+    review: list[int] = Query([], description=REVIEW_DESCRIPTION, max_length=MAX_REVIEW_IDS),
     period_interval: TrendInterval = Query(TrendInterval.QUARTER, description="The interval `periods` counts by"),
     entity: Entity = Depends(get_readable_entity),
     db: AsyncSession = Depends(get_db),
@@ -257,7 +268,7 @@ async def review_facets(
     - `periods`: the reviews per period on `period_interval` that the other filters select, oldest
       first; undated reviews and periods without reviews are left out.
     """
-    filters = await review_filters(db, entity, theme, match, rating, rating_scale, period, interval, q, search_mode, embedder)
+    filters = await review_filters(db, entity, theme, match, rating, rating_scale, period, interval, q, search_mode, embedder, review)
     per_review, combined = filters.per_review, filters.combined
     base = both(Review.entity_id == entity.id, filters.others)
 

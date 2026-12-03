@@ -32,6 +32,12 @@ export function appendThemeChoices(params: URLSearchParams, choices: ThemeChoice
   return params;
 }
 
+/**
+ * Single reviews, as a chat answer's citation opens them: a repeated `review`, each a review's id.
+ */
+export const readReviewIds = (params: { getAll(name: string): string[] }): number[] =>
+  params.getAll("review").map(Number).filter((id) => Number.isInteger(id) && id > 0);
+
 export const readMatch = (params: { get(name: string): string | null }): Match =>
   params.get("match") === "all" ? "all" : "any";
 

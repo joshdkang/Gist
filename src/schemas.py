@@ -1,9 +1,10 @@
 """Request and response models for the API."""
+import enum
 import json
 import re
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -386,8 +387,38 @@ MAX_QUESTION_CHARS = 2000
 MAX_FEEDBACK_COMMENT_CHARS = 1000
 
 
+class ChatView(enum.StrEnum):
+    ENTITY = "entity"
+    THEME = "theme"
+    REVIEWS = "reviews"
+    CHANGES = "changes"
+    SUMMARY = "summary"
+
+
+class ChatPageTheme(BaseModel):
+    id: int
+    sentiments: list[Sentiment] = Field(default=[], max_length=4)
+
+
+class ChatPage(BaseModel):
+    """What the user has on screen when they ask, so a question can refer to it ("why is this so
+    negative?"): the page and the filters set on it, in the API's own terms."""
+
+    view: ChatView
+    themes: list[ChatPageTheme] = Field(default=[], max_length=50, description="The theme's page, or the themes ticked")
+    match: Literal["any", "all"] = "any"
+    rating: list[Annotated[str, Field(max_length=100)]] = Field(default=[], max_length=20)
+    rating_scale: dict[str, Any] | None = None
+    interval: Literal["week", "month", "quarter", "year"] | None = None
+    period: list[datetime] = Field(default=[], max_length=400)
+    compare_to: datetime | None = Field(default=None, description="On the period comparison: the period compared with")
+    q: str | None = Field(default=None, max_length=500)
+    search_mode: Literal["words", "meaning"] = "words"
+
+
 class ChatQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    page: ChatPage | None = Field(default=None, description="What the user has on screen")
     conversation_id: int | None = Field(
         default=None, description="Continue this conversation; leave out to start a new one"
     )

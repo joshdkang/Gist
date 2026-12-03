@@ -27,10 +27,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from embeddings import Embedder
 from models import Entity, Sentiment, ThemeKind
-from routers.reviews import Match, Sort, list_reviews
+from routers.reviews import Match, Sort, list_reviews, review_facets
 from routers.themes import (
     ReviewOrder,
     TrendInterval,
+    list_review_periods,
     list_theme_changes,
     list_theme_ratings,
     list_theme_reviews,
@@ -39,10 +40,12 @@ from routers.themes import (
 )
 from schemas import SentimentCounts, ThemeSummary
 from search import SearchMode
+from theme_stats import classified_review_count
 
 REVIEW_CHARS = 600       # of each review's text in a result
 MAX_REVIEWS = 10         # per call of a review tool
-MAX_PERIODS_LISTED = 40  # the latest periods a changes result lists to choose from
+MAX_PERIODS_LISTED = 40  # the latest periods a changes or count result lists
+MAX_THEMES_COUNTED = 12  # the themes a count result lists, most reviews first
 
 
 class ToolError(Exception):
@@ -195,6 +198,22 @@ class SearchReviewsInput(BaseModel):
     offset: int = Field(0, ge=0, description="Skip this many, to see more")
 
 
+class CountReviewsInput(BaseModel):
+    q: str | None = Field(None, description="The topic to count; leave out to count by the other filters only")
+    search_mode: Mode = Field(
+        Mode.WORDS,
+        description="words (the default): reviews containing the search's words, an exact count; meaning: those, "
+        "or reviews close to it in meaning, an approximate count",
+    )
+    theme_id: int | None = Field(None, description="Only reviews that raise this theme")
+    sentiment: list[Sentiment] = Field(
+        default_factory=list, description="With theme_id: only reviews with one of these sentiments for it"
+    )
+    rating: list[str] = RATING_FIELD
+    period: list[date] = PERIOD_FIELD
+    interval: Interval = Field(Interval.YEAR, description="The interval `period` is on, and the counts over time are by")
+
+
 # --- the tools ----------------------------------------------------------------------------------
 
 def search_args(q: str | None, mode: Mode) -> dict[str, Any]:
@@ -313,26 +332,88 @@ async def run_theme_reviews(context: ToolContext, given: ThemeReviewsInput) -> d
     }
 
 
-async def run_search_reviews(context: ToolContext, given: SearchReviewsInput) -> dict[str, Any]:
-    if given.sentiment and given.theme_id is None:
+def theme_filter(theme_id: int | None, sentiment: list[Sentiment]) -> list[str]:
+    """The reviews endpoints' `theme` filter: 12, or 12:negative,mixed."""
+    if sentiment and theme_id is None:
         raise ToolError("sentiment needs theme_id.")
-    theme = [f"{given.theme_id}:{','.join(given.sentiment)}" if given.sentiment else str(given.theme_id)] if given.theme_id else []
+    if theme_id is None:
+        return []
+    return [f"{theme_id}:{','.join(sentiment)}" if sentiment else str(theme_id)]
+
+
+async def searched(
+    endpoint: Callable[..., Awaitable[Any]], arguments: dict[str, Any], q: str | None, mode: Mode
+) -> tuple[Any, str | None]:
+    """The endpoint's result for a search, and a note when it fell back from meaning to words: meaning
+    needs embeddings (409 when the reviews have none, 503 without Voyage)."""
+    search = search_args(q, mode)
+    try:
+        return await endpoint(**arguments, **search), None
+    except HTTPException as error:
+        if search["search_mode"] != SearchMode.MEANING or error.status_code not in (409, 503):
+            raise
+    result = await endpoint(**arguments, q=search["q"], search_mode=SearchMode.WORDS)
+    return result, "Search by meaning isn't available for this entity, so this searched the words only."
+
+
+async def run_count_reviews(context: ToolContext, given: CountReviewsInput) -> dict[str, Any]:
+    interval = TrendInterval(given.interval.value)
     arguments = dict(
-        theme=theme, match=Match.ANY, **rating_filter_args(context, given.rating), period=starts(given.period),
+        # With `all`, the theme counts are of the reviews selected, the theme filter included.
+        theme=theme_filter(given.theme_id, given.sentiment), match=Match.ALL, review=[],
+        **rating_filter_args(context, given.rating), period=starts(given.period),
+        interval=interval if given.period else None, period_interval=interval,
+        entity=context.entity, db=context.db, embedder=context.embedder,
+    )
+    facets, note = await searched(review_facets, arguments, given.q, given.search_mode)
+    every_period = (await list_review_periods(interval=interval, entity=context.entity, db=context.db)).periods
+    classified = await classified_review_count(context.db, context.entity.id)
+
+    # The period counts leave out the period filter, so the chosen periods are picked here, and a
+    # period none of the reviews fall in counts as 0.
+    matching = {day(period.period_start): period.reviews for period in facets.periods}
+    chosen = {start.isoformat() for start in given.period}
+    rows = [
+        [day(period.period_start), matching.get(day(period.period_start), 0), period.reviews]
+        for period in every_period
+        if not chosen or day(period.period_start) in chosen
+    ]
+    raised = sorted((theme for theme in facets.themes if theme.count), key=lambda theme: -theme.count)
+    result: dict[str, Any] = {
+        "reviews": facets.total,
+        "share_pct_of_all_classified": percent(facets.total / classified) if classified else None,
+        "over_time": {
+            "columns": ["period_start", "reviews", "all_classified_reviews_in_period"],
+            "rows": rows[-MAX_PERIODS_LISTED:],
+            "earlier_periods_left_out": max(0, len(rows) - MAX_PERIODS_LISTED),
+        },
+        "themes_they_raise": [
+            {"id": theme.id, "name": theme.name, "reviews": theme.count} for theme in raised[:MAX_THEMES_COUNTED]
+        ],
+    }
+    # The rating counts leave out the rating filter, so with one they would describe other reviews.
+    scale = next((scale for scale in facets.ratings.scales if scale.scale == context.rating_scale), None)
+    if scale and not given.rating:
+        result["ratings"] = {
+            "rated_reviews": scale.count, "average": round(scale.average, 2),
+            "distribution": {bucket.label: bucket.count for bucket in scale.buckets},
+        }
+    if given.q and given.search_mode == Mode.MEANING and note is None:
+        note = "Found by words or closeness in meaning, so the counts are approximate."
+    if note:
+        result["note"] = note
+    return result
+
+
+async def run_search_reviews(context: ToolContext, given: SearchReviewsInput) -> dict[str, Any]:
+    arguments = dict(
+        theme=theme_filter(given.theme_id, given.sentiment), match=Match.ANY, review=[],
+        **rating_filter_args(context, given.rating), period=starts(given.period),
         interval=TrendInterval(given.interval.value) if given.interval else None,
         sort=Sort(given.sort.value), limit=given.limit, offset=given.offset,
         entity=context.entity, db=context.db, embedder=context.embedder,
     )
-    searched = search_args(given.q, given.search_mode)
-    note = None
-    try:
-        reviews = await list_reviews(**arguments, **searched)
-    except HTTPException as error:
-        # Meaning needs embeddings (409 when the reviews have none, 503 without Voyage): fall back to words.
-        if searched["search_mode"] != SearchMode.MEANING or error.status_code not in (409, 503):
-            raise
-        reviews = await list_reviews(**arguments, q=searched["q"], search_mode=SearchMode.WORDS)
-        note = "Search by meaning isn't available for this entity, so this searched the words only."
+    reviews, note = await searched(list_reviews, arguments, given.q, given.search_mode)
     context.shown.update(review.id for review in reviews)
     result: dict[str, Any] = {
         "reviews": [
@@ -394,6 +475,13 @@ TOOLS = [
         "optionally within one theme, ratings or periods, with the themes each raises. Use it for topics "
         "that aren't a theme, or to list reviews by rating or date.",
         SearchReviewsInput, run_search_reviews,
+    ),
+    Tool(
+        "count_reviews", "Counting reviews",
+        "How many reviews match a search (a topic that isn't a theme, such as a feature's name) or other filters: "
+        "the total and share, the count per period against all reviews, their average rating and distribution, and "
+        "the themes they raise. Use it for how many, how often and over time; search_reviews to read them.",
+        CountReviewsInput, run_count_reviews,
     ),
 ]
 TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}

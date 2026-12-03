@@ -41,7 +41,15 @@ from routers.themes import (
     period_filter,
     rating_filter,
 )
-from routers.reviews import THEME_DESCRIPTION, Match, ReviewFilters, parse_themes, resolve_themes
+from routers.reviews import (
+    MAX_REVIEW_IDS,
+    REVIEW_DESCRIPTION,
+    THEME_DESCRIPTION,
+    Match,
+    ReviewFilters,
+    parse_themes,
+    resolve_themes,
+)
 from embeddings import Embedder, get_embedder
 from search import SearchMode, review_search
 from theme_stats import per_review_theme_sentiment
@@ -276,6 +284,7 @@ async def export_reviews(
     search_mode: SearchMode = Query(SearchMode.WORDS, description=SEARCH_MODE_DESCRIPTION),
     themes: list[str] = Query([], alias="theme", description=THEME_DESCRIPTION),
     match_mode: Match = Query(Match.ANY, alias="match", description="How several `theme` filters combine"),
+    review: list[int] = Query([], description=REVIEW_DESCRIPTION, max_length=MAX_REVIEW_IDS),
     entity: Entity = Depends(get_readable_entity),
     db: AsyncSession = Depends(get_db),
     embedder: Embedder | None = Depends(get_embedder),
@@ -289,6 +298,7 @@ async def export_reviews(
     by_theme = ReviewFilters(entity.id, chosen, match_mode, None, None, None).theme_condition()
     match = both(rating_filter(rating_scale, rating), period_filter(period, interval),
         await review_search(db, entity.id, q, search_mode, embedder), by_theme,
+        Review.id.in_(review) if review else None,
     )
     theme = await get_theme(db, entity, theme_id) if theme_id is not None else None
 
