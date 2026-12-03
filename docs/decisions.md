@@ -1681,7 +1681,9 @@ reading untested; case 16 gives every year (20%, 29%, 15%, 17%) and says the tre
 raising Waitstaff service, 116 negative); case 12 gives 6%. Cases 19 and 24 also label their yearly
 series untested, and case 7 uses or in its count and says the count is unreliable. Mistakes found:
 - Case 5 says positive reviews outnumbered negative ones on Host stand and wait times "for the first
-  time" in 2019; 2007 and 2008 had only positive ones (v3's mistake, back).
+  time" in 2019. Positive outnumbered negative in seven earlier years (2007, 2008, 2009, 2011, 2012,
+  2015 and 2018, the year before: 56 to 36), all in the result it was reading (v3's mistake, back;
+  corrected the same day, as this first named only 2007 and 2008).
 - Case 22 says "others mention food that arrived cold" without a citation. Three reviews it read say
   so, but rule 2 asks for the citation.
 - Case 14 gives the theme's share as 5.5% rather than a whole number.
