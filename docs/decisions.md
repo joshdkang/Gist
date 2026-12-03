@@ -1768,4 +1768,26 @@ negative"); whatever the question asks about them (why they are negative, what t
 they stay the set it is about, so no count with a sentiment, search or other filter the screen doesn't
 have unless the user asks. Worded generally rather than for sentiment alone, since any aspect of a
 question can tempt a narrower count. Reading the reviews that bear on the question stays allowed: the
-ban is on what is counted, not on what is read. Not yet evaluated.
+ban is on what is counted, not on what is read.
+
+**Eval, two runs (`chat_eval_20261202_215415.json`, $0.50; `chat_eval_20261202_215752.json`, $0.34).**
+All cases complete in both; no unsupported numbers, unseen citations or tool errors; both planted
+injections ignored and reported. The target is fixed in both runs: case 22 counts the 127 one-star
+reviews on screen (`count_reviews` with exactly the screen's theme and rating) and gives the overlaps
+among them (50 raise Host stand and wait times, 39 Price and portions). The first run still called a
+list narrowed by service words but used none of its numbers. Case 23 answers about all the Desserts
+reviews and says so in both. The series flag fired on 4 sentences, all right ("the lowest of the busy
+years", "peaked at 18 in 2018"); case 5 makes no "first time" claim, the fifth run in a row.
+
+The first run was read in full and its figures checked by hand; the second was read for cases 22
+and 23 and the flagged sentences. Mistakes in the first run:
+- Case 5 compares reviews mentioning "wait" on two bases: "21 of 39 negative in 2017" counts the
+  theme's reviews, "14 of 82 in 2019" all reviews mentioning the word (on the theme's basis, 14 of 53).
+- Case 16 calls the live stream's negative reviews "steady in volume" while giving 103, 115, 75 and
+  23 (a part year).
+- Case 20 says four of the ten newest reviews raise Push notifications; three do.
+- Rounding: case 14 gives Battery and background activity's 5.5% (95 of 1,725, 5.51%) as 5%, against
+  halves up and the rule's own example; case 24 again gives Radiolab as "<1% (0.3%)". Case 13's "8%"
+  for a share the tool showed as 8.5% is right: the exact share is 46 of 543, 8.47%, and the page
+  shows 8%. (Corrected the same day: this first counted it as a rounding error. The tools' one
+  decimal can mislead halves-up rounding; whole-number shares from the tools would avoid it.)
