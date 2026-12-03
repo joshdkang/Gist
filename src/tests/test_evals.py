@@ -222,3 +222,19 @@ def test_a_key_is_drafted_from_the_labels_and_scores_a_report(tmp_path):
     report["examples"][0]["tags"].append({"theme": "Desserts", "sentiment": "positive"})
     with pytest.raises(SystemExit, match="wasn't drafted against"):
         cl.score_report(read, report)
+
+
+def test_series_claims_flags_whole_series_wording_about_periods():
+    from chat_questions import series_claims
+
+    flagged = series_claims(
+        "Complaints eased. In 2019 positive reviews (64) outnumbered negative ones for the first time. "
+        "Its share was the highest of any year.\n- **2020:** 1 of 25."
+    )
+    assert flagged == [
+        "In 2019 positive reviews (64) outnumbered negative ones for the first time.",
+        "Its share was the highest of any year.",
+    ]
+    # A review's paraphrase or quote isn't a claim about the series.
+    assert series_claims("One reviewer said the server never came back [r:5].") == []
+    assert series_claims('A 2019 reviewer wrote "never again, the worst year of my life" [r:7].') == []

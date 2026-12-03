@@ -1688,3 +1688,22 @@ series untested, and case 7 uses or in its count and says the count is unreliabl
   so, but rule 2 asks for the citation.
 - Case 14 gives the theme's share as 5.5% rather than a whole number.
 Case 21 (what to fix first) is the longest answer, at 282 words, and again doesn't rank what to do.
+
+### Chat prompt v6: claims about a whole series (2026-12-02)
+
+v3 and v5 both said that in 2019 positive reviews of Host stand and wait times outnumbered negative
+ones "for the first time"; positive led in seven earlier years of the same result. v4 didn't, so the
+mistake comes and goes. Every number in the sentence is real, so the number check can't see it: the
+claim is about the shape of the whole series, which no rule covered.
+
+- **Prompt (rule 1).** Words that say something about a whole series (first, never, always, ever,
+  highest, lowest, record, every year) need every period in the result checked first; otherwise the
+  answer describes only the periods it names.
+- **Eval flag.** `series_claims` lists each sentence with such a word and a period (a year, or
+  "year", "quarter", "month", "period"), quotes from reviews left out, as `series?` to check by hand.
+  A flag, not a verdict. Run over the seven saved reports (about 144 answers), it flags 12
+  sentences, among them both known mistakes; the rest are right ("lowest in 2020 at 11%", "peaked in
+  2015") or harmless ("examples from the peak years"). Reading them takes a few minutes per run.
+
+Because the mistake is intermittent, one clean run says little: the plan is to run the eval twice on
+v6 and look for the flag on case 5 in both. Not yet run.

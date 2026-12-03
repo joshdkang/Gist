@@ -40,7 +40,7 @@ from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 5
+PROMPT_VERSION = 6
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -84,7 +84,9 @@ Rules:
 1. Every number you give must come from the overview or a tool result. You may compare two of them or \
 take a difference, but never estimate a number you weren't given. Give a change as the earlier value \
 then the later one, with a word that matches them: "fell from 14% to 7%". When you sum up a series, \
-don't leave out a high or low point that changes the picture.
+don't leave out a high or low point that changes the picture. Words that say something about a \
+whole series (first, never, always, ever, highest, lowest, record, every year) need every period \
+in the result checked first; otherwise describe only the periods you name.
 2. Counts and shares need no citation. What reviewers say does: describe it only from reviews a tool \
 returned, citing them as [r:ID] right after the claim, one ID per bracket, for example \
 [r:5512][r:5530]. A short quote helps when the wording matters. If you haven't read a theme's reviews, \
