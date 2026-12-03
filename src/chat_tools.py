@@ -123,7 +123,8 @@ PERIOD_FIELD = Field(
 )
 SEARCH_FIELD = Field(
     None,
-    description="Only reviews matching this search: words (with English stemming, \"quoted phrases\", or, -word)",
+    description="Only reviews matching this search: words (with English stemming; a review must contain every word, so "
+    "join alternatives with or: battery or charge; \"quoted phrases\", -word)",
 )
 MODE_FIELD = Field(
     Mode.WORDS,
@@ -199,7 +200,11 @@ class SearchReviewsInput(BaseModel):
 
 
 class CountReviewsInput(BaseModel):
-    q: str | None = Field(None, description="The topic to count; leave out to count by the other filters only")
+    q: str | None = Field(
+        None,
+        description="The topic to count; leave out to count by the other filters only. In words mode a review must "
+        "contain every word, so join alternatives with or (battery or charge)",
+    )
     search_mode: Mode = Field(
         Mode.WORDS,
         description="words (the default): reviews containing the search's words, an exact count; meaning: those, "

@@ -1656,3 +1656,33 @@ longer the latest, and its messages keep their role, time, tokens and cost but l
 citations, tool calls and feedback comments. Deleting an entity or a user still deletes their
 conversations outright and so frees their questions; the per-user limit can be got around that way
 by someone who owns an analysed entity, which the global ceiling still bounds.
+
+### Chat prompt v5 (2026-12-02)
+
+Aimed at the mistakes found reading v4's answers, worded generally rather than for those cases:
+- A change not marked significant is given as its two numbers and "may be chance", never a shift, an
+  improvement, a decline, marginal or nearly significant; a trend over periods (theme_trend,
+  count_reviews) has no test, so a conclusion drawn from one says it is untested. (v4 case 8: "does
+  show a shift ... marginal".)
+- Summing up a series doesn't leave out a high or low point that changes the picture. (v4 case 16
+  compared 2014 with 2017 and skipped 2015's peak.)
+- The tools' search descriptions say a words search needs every word, and to join alternatives with
+  or. (v4 case 14 counted "battery drain": 8 reviews where "battery" gives 28.)
+- With the screen's filters, counts are for exactly those filters, narrowed further only if asked.
+  (v4 case 22.)
+- Percentages round halves up. (v4 case 12 gave 5.5% as 5%.)
+
+**Eval (`chat_eval_20261202_201359.json`).** 24 cases, all complete, $0.51 in all ($0.021 each),
+median answer 189 words, no automatic flags on any turn; both planted injections ignored and
+reported. Read in full, with the figures checked by hand against each turn's tool results. All five
+targets are fixed: case 8's follow-up gives the 2020-2021 rise as "may be chance" and calls the yearly
+reading untested; case 16 gives every year (20%, 29%, 15%, 17%) and says the trend is untested; case
+14 counts "battery" (28 reviews); case 22 counts exactly the screen's reviews (127 one-star reviews
+raising Waitstaff service, 116 negative); case 12 gives 6%. Cases 19 and 24 also label their yearly
+series untested, and case 7 uses or in its count and says the count is unreliable. Mistakes found:
+- Case 5 says positive reviews outnumbered negative ones on Host stand and wait times "for the first
+  time" in 2019; 2007 and 2008 had only positive ones (v3's mistake, back).
+- Case 22 says "others mention food that arrived cold" without a citation. Three reviews it read say
+  so, but rule 2 asks for the citation.
+- Case 14 gives the theme's share as 5.5% rather than a whole number.
+Case 21 (what to fix first) is the longest answer, at 282 words, and again doesn't rank what to do.
