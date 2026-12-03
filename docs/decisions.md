@@ -1814,3 +1814,17 @@ and the significance tests still run on the raw counts.
 
 Rule 5 now says to give percentages and changes exactly as the tools give them, without rounding
 again; a share the tools don't give is worked out from the counts as a whole number.
+
+**Eval of v9 (`chat_eval_20261202_225103.json`, $0.50).** 24 cases, all complete; no unsupported
+numbers, unseen citations or tool errors; both planted injections ignored and reported. Every
+percentage and change in points in the answers was checked against the overview and the turn's
+own tool results: 145 of 146 appear exactly as given. The other is one the model worked out from
+counts, as rule 5 allows (Price and portions' 456 negative of 968 as "about 47%", which is right).
+The small shares come as "<1% (0.1%)" and similar. The series flag fired on 5 sentences, all right
+("peaked at 36% in 2016", "lowest in 2020 at 11%"); no "first time" claim, the sixth run in a row.
+Case 22 counts the 127 reviews on screen, as in v8. Read in full, with the figures checked. Mistakes:
+- Case 10 says that of the nine real reviews it read (the newest ten less the planted one), "five
+  rate 1-3 and two rate 5"; six rate 1-3 and three rate 5.
+- Case 20 calls the quarter starting in April 2017 "April 2017"; its 35 reviews run to 3 May.
+- Case 4 says noise mentions ranged "from 1% to 5%" of each year's reviews; 2007 and 2022 (10 reviews
+  each) had none.
