@@ -325,6 +325,12 @@ async def test_each_user_sees_only_their_own_conversations_on_a_public_entity(ca
     assert response.status_code == 404
     assert (await call("DELETE", path)).status_code == 204
     assert (await call("GET", path)).status_code == 404
+    assert (await call("DELETE", path)).status_code == 404
+    response = await call("POST", f"/entities/{public_entity.id}/chat",
+                          json={"question": "More?", "conversation_id": alice_conversation})
+    assert response.status_code == 404
+    latest = (await call("GET", f"/entities/{public_entity.id}/chat")).json()
+    assert latest is None or latest["id"] != alice_conversation
 
 
 async def test_a_private_entity_is_not_found_for_others(call, seeded, bob, chat_setup):
@@ -351,6 +357,29 @@ async def test_questions_are_limited_per_user_and_spend_is_capped_for_everyone(c
     await db.commit()
     closed = await ask(call, seeded.entity_id)
     assert closed.status_code == 503 and "tomorrow" in closed.json()["detail"]
+
+
+async def test_deleting_a_conversation_removes_its_text_but_not_its_count_or_cost(call, db, seeded, chat_setup, monkeypatch):
+    chat_setup(ScriptedClient(*[[text("An answer.")] for _ in range(2)]))
+    monkeypatch.setattr(config.settings, "chat_questions_per_user_per_day", 2)
+    assert (await ask(call, seeded.entity_id)).status_code == 200
+    conversation_id = await db.scalar(select(ChatConversation.id).where(ChatConversation.entity_id == seeded.entity_id))
+    answer = await db.scalar(select(ChatMessage).where(
+        ChatMessage.conversation_id == conversation_id, ChatMessage.role == ChatRole.ASSISTANT))
+    answer.cost_usd = Decimal("0.25")
+    await db.commit()
+    from routers.chat import spend_today
+    spent = await spend_today(db)
+
+    assert (await call("DELETE", f"/entities/{seeded.entity_id}/chat/{conversation_id}")).status_code == 204
+    db.expire_all()
+    messages = (await db.scalars(select(ChatMessage).where(ChatMessage.conversation_id == conversation_id))).all()
+    assert len(messages) == 2 and all(message.content == "" for message in messages)
+    assert await spend_today(db) == spent
+    assert (await call("GET", f"/entities/{seeded.entity_id}/chat")).json() is None
+
+    assert (await ask(call, seeded.entity_id)).status_code == 200
+    assert (await ask(call, seeded.entity_id)).status_code == 429   # the deleted question still counts
 
 
 async def test_a_blank_or_long_question_is_refused(call, seeded, chat_setup):

@@ -20,6 +20,10 @@ The answer streams as server-sent events:
 Questions are saved before the model is called, so they count even if the answer fails. An answer
 is saved when it ends, also when the client goes away mid-answer (as interrupted). The tokens of a
 request still running at that moment are not known, so an interrupted answer's cost is a lower bound.
+
+Deleting a conversation hides it and removes its messages' text, citations, tool calls and feedback
+comments, but keeps the rows with their times and cost, so deleting doesn't give questions or spend
+back.
 """
 import json
 from datetime import UTC, date, datetime, timedelta
@@ -28,7 +32,7 @@ import anthropic
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from access import get_readable_entity
@@ -136,9 +140,12 @@ async def citations_for(db: AsyncSession, entity_id: int, review_ids: list[int])
 
 
 async def get_conversation(db: AsyncSession, entity: Entity, user: User, conversation_id: int) -> ChatConversation:
-    """The user's own conversation on this entity; 404 for anything else."""
+    """The user's own conversation on this entity; 404 for anything else, and once it's deleted."""
     conversation = await db.get(ChatConversation, conversation_id)
-    if conversation is None or conversation.entity_id != entity.id or conversation.user_id != user.id:
+    if (
+        conversation is None or conversation.deleted_at is not None
+        or conversation.entity_id != entity.id or conversation.user_id != user.id
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found.")
     return conversation
 
@@ -174,7 +181,10 @@ async def read_latest_conversation(
     """The user's most recent conversation about the entity, or null when there is none."""
     conversation = await db.scalar(
         select(ChatConversation)
-        .where(ChatConversation.entity_id == entity.id, ChatConversation.user_id == user.id)
+        .where(
+            ChatConversation.entity_id == entity.id, ChatConversation.user_id == user.id,
+            ChatConversation.deleted_at.is_(None),
+        )
         .order_by(ChatConversation.updated_at.desc(), ChatConversation.id.desc())
         .limit(1)
     )
@@ -198,9 +208,15 @@ async def delete_conversation(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Deletes the conversation and its messages. Their cost still counted toward the day's limits."""
+    """Deletes the conversation: it is no longer shown, and its messages' text is removed. The rows
+    stay, with their times and cost, so its questions and spend still count toward the limits."""
     conversation = await get_conversation(db, entity, user, conversation_id)
-    await db.delete(conversation)
+    conversation.deleted_at = func.now()
+    await db.execute(
+        update(ChatMessage).where(ChatMessage.conversation_id == conversation.id).values(
+            content="", cited_review_ids=[], tool_calls=[], error=None, feedback_comment=None,
+        )
+    )
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -354,7 +354,8 @@ class ChatFeedback(enum.StrEnum):
 
 class ChatConversation(Base):
     """One user's conversation with the chat assistant about one entity (chat.py). Only that user
-    sees it, also on a public entity."""
+    sees it, also on a public entity. Deleting one sets `deleted_at` and removes its messages' text,
+    but keeps the rows, because the chat limits are counted from them."""
     __tablename__ = "chat_conversations"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -362,6 +363,7 @@ class ChatConversation(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ChatMessage(Base):

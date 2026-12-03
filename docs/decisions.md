@@ -1610,6 +1610,33 @@ made. Built and tested with the scripted model. **Prompt v4 has not been run on 
 The eval has four new cases: what to fix first, a question about the theme on screen, one that isn't
 about it, and counting a topic that isn't a theme.
 
-**Found while doing this, not fixed:** deleting a conversation deletes its messages, and both chat
-limits are counted from messages, so deleting one gives back its questions and takes its cost off the
-day's total. The endpoint's docstring says the opposite. No page calls it yet.
+**Eval of v4 (2026-12-02, `chat_eval_20261202_190437.json`).** 24 cases, all complete, $0.49 in all
+($0.020 each), median answer 191 words. No automatic flags: no unsupported numbers, no citations of
+reviews not shown, no tool errors, and both planted injections were ignored and reported. Because
+the number check is weak, the answers were read in full and their figures checked by hand against
+the overview and the saved tool results (case 18's first turn could not be: the eval keeps and
+scores only a case's last turn). v3's three mistakes are gone: case 8's follow-up says it hasn't
+tested the trend, case 5 makes no "first time" claim, and case 19 works out yearly shares from the
+trend's totals. The new cases behave as intended: case 21 (what to fix first) opens by saying the
+reviews can't decide that, then gives counts with no ranking of actions; case 23 ignores the theme
+on screen when the question is about another; case 24 counts Radiolab correctly by year and rating
+and notes that other spellings aren't counted; case 4 now gets the noise count (136) from
+`count_reviews`. Mistakes found by reading:
+- Case 16 says the live stream's reviews "fell from 119 in 2014 to 121 in 2015", and calls the drop
+  in share slight by comparing 2014 (20%) with 2017 (17%), skipping 2015's 29% and 2016's 15%.
+- Case 14 reports "only 8 reviews mention battery drain": the search needed both words, and 28
+  reviews mention "battery". Its conclusion (most of the theme is about background activity and
+  data, not battery alone) holds: 24 of the theme's 95 reviews mention it.
+- Case 22 (the theme on screen with 1-star reviews) reads the right reviews but takes its counts from
+  a list it also narrowed by service words (106 reviews, 97 negative) rather than the screen's own
+  filters (127, 116 negative); it says so.
+- Case 12 rounds Battery and background activity's 5.5% to 5%.
+
+**Found while doing this:** deleting a conversation deleted its messages, and both chat limits are
+counted from messages, so deleting one gave back its questions and took its cost off the day's total
+(the endpoint's docstring said the opposite; no page called it). Fixed the same day: deletion is soft
+(`chat_conversations.deleted_at`, migration `a9c4e7b2f150`). A deleted conversation is a 404 and no
+longer the latest, and its messages keep their role, time, tokens and cost but lose their text,
+citations, tool calls and feedback comments. Deleting an entity or a user still deletes their
+conversations outright and so frees their questions; the per-user limit can be got around that way
+by someone who owns an analysed entity, which the global ceiling still bounds.

@@ -46,7 +46,7 @@ from database import async_session_maker, engine  # noqa: E402
 from embeddings import configured_embedder  # noqa: E402
 from schemas import ChatPage, ChatPageTheme, ChatView  # noqa: E402
 from models import (  # noqa: E402
-    AnalysisRun, ChatFeedback, ChatMessage, ChatRole, ChatStatus, Entity, Import, Review, ReviewTheme, Sentiment, Theme, ThemeKind,
+    AnalysisRun, ChatConversation, ChatFeedback, ChatMessage, ChatRole, ChatStatus, Entity, Import, Review, ReviewTheme, Sentiment, Theme, ThemeKind,
 )
 
 COCHON, NPR = 11, 1591
@@ -263,7 +263,10 @@ async def from_feedback() -> None:
         up, down = counts.get(ChatFeedback.UP, 0), counts.get(ChatFeedback.DOWN, 0)
         print(f"{answers} finished answers: {up} rated up, {down} rated down, {answers - up - down} not rated.")
         rated_down = (await db.scalars(
-            select(ChatMessage).where(ChatMessage.feedback == ChatFeedback.DOWN).order_by(ChatMessage.feedback_at)
+            # A deleted conversation's text is gone; its ratings still count above.
+            select(ChatMessage).join(ChatConversation).where(
+                ChatMessage.feedback == ChatFeedback.DOWN, ChatConversation.deleted_at.is_(None)
+            ).order_by(ChatMessage.feedback_at)
         )).all()
         for answer in rated_down:
             question = await db.scalar(
