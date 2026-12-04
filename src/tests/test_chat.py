@@ -269,6 +269,28 @@ async def test_the_tools_return_the_pages_numbers(call, seeded, chat_setup):
     # Meaning search without an embedder falls back to words, and says so.
     assert "note" in search and len(search["reviews"]) == 3
     assert all("Price" in review["themes"] for review in search["reviews"])
+    # The list comes with its own counts, so the model needn't count it.
+    listed = search["listed"]
+    assert listed["listed"] == 3
+    dates = sorted(review["date"] for review in search["reviews"])
+    assert listed["dates"] == [dates[0], dates[-1]]
+    assert sum(listed["by_rating"].values()) + listed.get("unrated", 0) == 3
+    assert list(listed["by_rating"]) == sorted(listed["by_rating"], key=float, reverse=True)
+
+
+def test_listed_summary_counts_ratings_highest_first_and_the_unrated():
+    from types import SimpleNamespace
+    from chat_tools import listed_summary
+
+    def review(rating, day_of_month):
+        return SimpleNamespace(rating=rating, review_date=datetime(2022, 1, day_of_month, tzinfo=UTC))
+
+    summary = listed_summary([review(3, 17), review(None, 18), review(5, 15), review(2, 5), review(5, 8), review(4.5, 9)])
+    assert summary == {
+        "listed": 6, "dates": ["2022-01-05", "2022-01-18"],
+        "by_rating": {"5": 2, "4.5": 1, "3": 1, "2": 1}, "unrated": 1,
+    }
+    assert listed_summary([]) == {"listed": 0, "dates": None, "by_rating": {}}
 
 
 async def test_a_refusal_is_saved_as_failed_and_cannot_be_rated(call, db, seeded, chat_setup):

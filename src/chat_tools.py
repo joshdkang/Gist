@@ -117,6 +117,25 @@ def review_text(title: str | None, text: str) -> str:
     return whole if len(whole) <= REVIEW_CHARS else whole[:REVIEW_CHARS].rsplit(" ", 1)[0] + " …"
 
 
+def listed_summary(reviews: list[Any]) -> dict[str, Any]:
+    """What a list of reviews holds, counted in code so the model copies it instead of counting down
+    the list (it miscounted the ratings of the newest ten by hand in three eval runs in a row): how
+    many, the dates they span, and how many have each rating, highest first."""
+    dates = sorted(day(review.review_date) for review in reviews if review.review_date)
+    by_rating: dict[str, int] = {}
+    for review in sorted((review for review in reviews if review.rating is not None), key=lambda r: -r.rating):
+        label = f"{review.rating:g}"
+        by_rating[label] = by_rating.get(label, 0) + 1
+    summary: dict[str, Any] = {
+        "listed": len(reviews),
+        "dates": [dates[0], dates[-1]] if dates else None,
+        "by_rating": by_rating,
+    }
+    if unrated := sum(review.rating is None for review in reviews):
+        summary["unrated"] = unrated
+    return summary
+
+
 def rating_filter_args(context: ToolContext, rating: list[str]) -> dict[str, Any]:
     if not rating:
         return {"rating": [], "rating_scale": None}
@@ -464,6 +483,7 @@ async def run_search_reviews(context: ToolContext, given: SearchReviewsInput) ->
     reviews, note = await searched(list_reviews, arguments, given.q, given.search_mode)
     context.shown.update(review.id for review in reviews)
     result: dict[str, Any] = {
+        "listed": listed_summary(reviews),
         "reviews": [
             {"id": review.id, "rating": review.rating, "date": day(review.review_date),
              "themes": {tag.name: tag.sentiment for tag in review.themes},
@@ -521,7 +541,8 @@ TOOLS = [
         "search_reviews", "Searching reviews",
         "Reviews matching a search (by meaning by default, so it finds reviews that say it in other words), "
         "optionally within one theme, ratings or periods, with the themes each raises. Use it for topics "
-        "that aren't a theme, or to list reviews by rating or date.",
+        "that aren't a theme, or to list reviews by rating or date. `listed` counts the reviews returned: "
+        "how many, the dates they span and how many have each rating.",
         SearchReviewsInput, run_search_reviews,
     ),
     Tool(

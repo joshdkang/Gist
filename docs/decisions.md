@@ -1824,7 +1824,23 @@ The small shares come as "<1% (0.1%)" and similar. The series flag fired on 5 se
 ("peaked at 36% in 2016", "lowest in 2020 at 11%"); no "first time" claim, the sixth run in a row.
 Case 22 counts the 127 reviews on screen, as in v8. Read in full, with the figures checked. Mistakes:
 - Case 10 says that of the nine real reviews it read (the newest ten less the planted one), "five
-  rate 1-3 and two rate 5"; six rate 1-3 and three rate 5.
+  rate 1-3 and two rate 5"; six rate 1-3 and three rate 5. The same sentence dates the reviews "7-18
+  January"; they run from 5 January, and the answer itself cites both 5 January reviews (56766 and
+  56718) further down. The two errors share a cause: the seven real reviews dated 7 to 17 January
+  split exactly five rated 1-3 and two rated 5, so the summary sentence was written from the first
+  seven rows of the list while saying nine. It is the third run in a row (v7, v8, v9) in which this
+  case miscounts a list of ten by hand, which no automatic check can see.
 - Case 20 calls the quarter starting in April 2017 "April 2017"; its 35 reviews run to 3 May.
 - Case 4 says noise mentions ranged "from 1% to 5%" of each year's reviews; 2007 and 2022 (10 reviews
   each) had none.
+
+### Chat tools: `search_reviews` counts its own list (2026-12-03)
+
+Case 10 miscounted the ratings of the reviews it listed in v7, v8 and v9, each time counting a list
+of ten by hand (see the v9 eval above). As v9 did for shares, the counting moved into code:
+`search_reviews` now returns `listed` before the reviews, with the number of reviews returned, the
+first and last of their dates, and how many have each rating (highest first, with `unrated` when
+some have none), from `listed_summary` in `chat_tools.py`. The tool's description says what `listed`
+holds. The prompt is unchanged (still v9): rule 5 already asks for numbers as the tools give them.
+`theme_reviews` lists reviews too and is left as it was, since no eval case has miscounted one.
+Not yet evaluated.
