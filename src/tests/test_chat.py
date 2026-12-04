@@ -277,21 +277,46 @@ async def test_the_tools_return_the_pages_numbers(call, seeded, chat_setup):
     assert listed["dates"] == [dates[0], dates[-1]]
     assert sum(listed["by_rating"].values()) + listed.get("unrated", 0) == 3
     assert list(listed["by_rating"]) == sorted(listed["by_rating"], key=float, reverse=True)
+    # by_theme adds up every theme and sentiment the listed reviews carry.
+    expected: dict[str, dict[str, int]] = {}
+    for item in search["reviews"]:
+        for name, sentiment in item["themes"].items():
+            expected.setdefault(name, {}).setdefault(sentiment, 0)
+            expected[name][sentiment] += 1
+    assert listed["by_theme"] == expected
+    totals = [sum(counts.values()) for counts in listed["by_theme"].values()]
+    assert totals == sorted(totals, reverse=True)
 
 
 def test_listed_summary_counts_ratings_highest_first_and_the_unrated():
     from types import SimpleNamespace
     from chat_tools import listed_summary
 
-    def review(rating, day_of_month):
-        return SimpleNamespace(rating=rating, review_date=datetime(2022, 1, day_of_month, tzinfo=UTC))
+    def review(rating, day_of_month, *themes):
+        return SimpleNamespace(
+            rating=rating, review_date=datetime(2022, 1, day_of_month, tzinfo=UTC),
+            themes=[SimpleNamespace(name=name, sentiment=sentiment) for name, sentiment in themes],
+        )
 
-    summary = listed_summary([review(3, 17), review(None, 18), review(5, 15), review(2, 5), review(5, 8), review(4.5, 9)])
+    summary = listed_summary([
+        review(3, 17, ("Price", "negative")),
+        review(None, 18, ("Service", "negative")),
+        review(5, 15, ("Service", "positive"), ("Desserts", "positive")),
+        review(2, 5, ("Price", "negative"), ("Service", "neutral")),
+        review(5, 8, ("Price", "mixed"), ("Service", "negative")),
+        review(4.5, 9, ("Desserts", None)),
+    ])
     assert summary == {
         "listed": 6, "dates": ["2022-01-05", "2022-01-18"],
         "by_rating": {"5": 2, "4.5": 1, "3": 1, "2": 1}, "unrated": 1,
+        # Most raised first; within a theme, positive, negative, mixed, neutral; a code fallback's null last.
+        "by_theme": {
+            "Service": {"positive": 1, "negative": 2, "neutral": 1},
+            "Price": {"negative": 2, "mixed": 1},
+            "Desserts": {"positive": 1, "unknown": 1},
+        },
     }
-    assert listed_summary([]) == {"listed": 0, "dates": None, "by_rating": {}}
+    assert listed_summary([]) == {"listed": 0, "dates": None, "by_rating": {}, "by_theme": {}}
 
 
 async def test_a_refusal_is_saved_as_failed_and_cannot_be_rated(call, db, seeded, chat_setup):

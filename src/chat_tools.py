@@ -140,10 +140,16 @@ def review_text(title: str | None, text: str) -> str:
     return whole if len(whole) <= REVIEW_CHARS else whole[:REVIEW_CHARS].rsplit(" ", 1)[0] + " …"
 
 
+SENTIMENT_ORDER = ("positive", "negative", "mixed", "neutral")
+
+
 def listed_summary(reviews: list[Any]) -> dict[str, Any]:
     """What a list of reviews holds, counted in code so the model copies it instead of counting down
     the list (it miscounted the ratings of the newest ten by hand in three eval runs in a row): how
-    many, the dates they span, and how many have each rating, highest first."""
+    many, the dates they span, how many have each rating, highest first, and how many raise each theme
+    with each sentiment, the most raised theme first (it miscounted the newest ten's negative price
+    reviews by hand on prompt v10). Every theme is counted, not only those several reviews raise, so the
+    model never counts the list itself."""
     dates = sorted(day(review.review_date) for review in reviews if review.review_date)
     by_rating: dict[str, int] = {}
     for review in sorted((review for review in reviews if review.rating is not None), key=lambda r: -r.rating):
@@ -156,6 +162,17 @@ def listed_summary(reviews: list[Any]) -> dict[str, Any]:
     }
     if unrated := sum(review.rating is None for review in reviews):
         summary["unrated"] = unrated
+    by_theme: dict[str, dict[str, int]] = {}
+    for review in reviews:
+        for tag in review.themes:
+            sentiment = str(getattr(tag.sentiment, "value", tag.sentiment) or "unknown")
+            counts = by_theme.setdefault(tag.name, {})
+            counts[sentiment] = counts.get(sentiment, 0) + 1
+    order = {name: index for index, name in enumerate(SENTIMENT_ORDER)}
+    summary["by_theme"] = {
+        name: dict(sorted(counts.items(), key=lambda item: order.get(item[0], len(order))))
+        for name, counts in sorted(by_theme.items(), key=lambda item: -sum(item[1].values()))
+    }
     return summary
 
 
@@ -575,7 +592,8 @@ TOOLS = [
         "Reviews matching a search (by meaning by default, so it finds reviews that say it in other words), "
         "optionally within one theme, ratings or periods, with the themes each raises. Use it for topics "
         "that aren't a theme, or to list reviews by rating or date. `listed` counts the reviews returned: "
-        "how many, the dates they span and how many have each rating.",
+        "how many, the dates they span, how many have each rating, and how many raise each theme with each "
+        "sentiment (by_theme, most raised first).",
         SearchReviewsInput, run_search_reviews,
     ),
     Tool(

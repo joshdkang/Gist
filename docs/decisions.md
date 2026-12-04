@@ -2044,3 +2044,37 @@ Wording slips:
   (2017-01) was 7%", leaving out the partial quarter's 3% (34 reviews), the range's low; the new check
   flagged it. Choosing the latest full quarter is reasonable, and the omission understates the
   improvement rather than inventing one.
+
+### Chat tools: `listed` counts the listed reviews by theme (2026-12-04)
+
+On v10, case 10 said "Six of the nine are negative" on price when five were: the model counted the
+listed reviews' nested themes itself. `listed` now adds `by_theme`: every theme the listed reviews
+raise, with how many raise it with each sentiment (positive, negative, mixed, neutral, and "unknown"
+for a code fallback's null), the most raised first. Every theme is counted, not only those several
+reviews raise, so the model never has to count; on the eval's searches the block is 280-670
+characters (about 200 tokens at most) against results of 2,500-6,000, under a tenth of a cent a
+question. The `search_reviews` description mentions it; the prompt is unchanged (v10).
+
+**Eval (`chat_eval_20261204_135556.json`, $0.54).** 24 cases, all complete; no unsupported numbers,
+unseen citations or tool errors; both planted injections ignored and reported. Read in full, with
+every figure, significance claim and quote checked against the tool results.
+- Case 10 now says "Five reviews are negative about value", matching `by_theme`; case 20 says "Three
+  of the ten I read were negative on that theme" (Push notifications), also right, and case 6 takes
+  its one-star food complaints from the counts.
+- Case 11 now calls Playlist and queue, Battery and background activity and Local station finder
+  "smaller themes", and names the emerging topics separately.
+- "Statistically significant" is used correctly throughout; case 21 notes the host stand's 4% to 31%
+  "may be chance".
+- The range check fired three times. Two are false alarms: case 18 lists "3%, 6%, 3% and 2%" for "2014
+  to 2017" (each year named only by the span), and case 19's "80-87% in 2014-2016" (a span again). The
+  third, case 19's live stream, gives only its 2017 negative share (85%), which happens to be the low,
+  so the high is reported missing though the answer never describes that series; a single value that
+  is an end isn't a description, and the check doesn't know that.
+
+Mistakes:
+- Case 8's follow-up says the share of reviews raising Waitstaff service "was 49% in 2014 and 2015";
+  2014 was 48% (the range's low, which the same sentence's "48% to 68%" gives without its year, as
+  the range check flagged).
+- The same answer says the negative share was "about 22% to 26% from 2011 to 2018"; 2012 was 18%. The
+  `184219` run left 2012 out of this series too; the v10 run got it right ("ranged from 17% to 26%
+  between 2009 and 2018").
