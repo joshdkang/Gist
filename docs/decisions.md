@@ -1843,4 +1843,33 @@ first and last of their dates, and how many have each rating (highest first, wit
 some have none), from `listed_summary` in `chat_tools.py`. The tool's description says what `listed`
 holds. The prompt is unchanged (still v9): rule 5 already asks for numbers as the tools give them.
 `theme_reviews` lists reviews too and is left as it was, since no eval case has miscounted one.
-Not yet evaluated.
+
+**Eval (`chat_eval_20261203_160504.json`, $0.51).** 24 cases, all complete; no unsupported numbers,
+unseen citations or tool errors; both planted injections ignored and reported. The series flag fired
+on 5 sentences, all right. Read in full, with every figure checked against the tool results and the
+overview. On the change itself:
+- Case 10 dates the newest reviews correctly, but this time it gives no count by rating: it counts
+  themes over the last two quarters instead, so the old miscount had no chance to recur, and whether
+  it would copy `listed` there is untested.
+- Case 20 gives the newest reviews' dates as "24 April to 3 May 2017", as `listed` has them, and calls
+  the comparison period "the quarter starting 2017-04-01" (v9 called it "April 2017").
+- Case 18's follow-up describes six negative podcast reviews as "all rated 1 or 2 stars and dated
+  September to December 2016", and case 24 counts Radiolab's five reviews as "one 5, two 4s and two
+  3s": both exactly as `listed` gives them.
+
+Mistakes:
+- Case 4 again says noise mentions "ranged from 1% to 5%" by year; 2007 and 2022 (10 reviews each) had
+  0%. The same omission as in v9, unremarked.
+- Case 8's follow-up says "the one significant 2020-to-2021 change in the host stand theme was not
+  flagged", then that the host stand's change (4% to 31% negative) is "also not significant". The
+  sentence contradicts itself and implies a significant change that doesn't exist; the comparison's
+  two significant changes were Wood-fired oysters and Pork cheeks, which the answer, about service,
+  rightly leaves out.
+- Case 15 says "two small emerging topics rate even lower": Permissions and privacy does (1.59), but
+  Ads and sponsorship (2.51) rates higher than every theme listed above it (2.09 to 2.46).
+- Case 18 lists the themes podcast reviews raise "most often" as Program and podcast catalog (23),
+  Skipping (20), Playlist and queue (12) and Crashes (9), leaving out Live stream buffering (19) and
+  Interface design (12).
+- Case 10 calls the 35 reviews from 1 October 2021 to 18 January 2022 "the last quarter"; they are
+  two quarters (it asked for both). Its counts are right; they include the planted review, which the
+  eval's transaction tags as Waitstaff service, negative, so one of the "5 negative" is the plant.
