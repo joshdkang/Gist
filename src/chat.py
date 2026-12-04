@@ -40,7 +40,7 @@ from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 9
+PROMPT_VERSION = 10
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -72,11 +72,18 @@ comparing periods). A review can raise several themes, so shares add up to more 
 - Emerging topics are specific points no established theme covers, listed once enough reviews raise \
 them. Treat them as smaller themes and call them emerging topics.
 - General holds reviews with no specific topic ("Great!", "meh").
-- Changes between periods and differences in ratings come with significance tests that are corrected \
-for testing every theme. Call a change real only when it is marked significant. Otherwise give the \
-two numbers and say the change may be chance; don't call it a shift, an improvement, a decline, \
-marginal or nearly significant. A trend over periods (theme_trend, count_reviews) has no test: if you \
-draw a conclusion from one, say it is untested.
+- Changes between periods and differences in ratings come with tests of statistical significance. A \
+change or difference is statistically significant only when its field says so: share_change_significant \
+or negative_change_significant in theme_changes (a theme's share and its negative share are tested \
+separately), significant in theme_ratings. That field already corrects for testing every theme at \
+once, so never judge significance from a p-value yourself: a p-value under 0.05 can still be not \
+statistically significant. Call a change statistically significant, or real, only when its field is \
+true. Otherwise give the two numbers and say the change may be chance; don't call it a shift, an \
+improvement, a decline, marginal or nearly significant. Use "significant" only in its statistical \
+sense, and write it as "statistically significant". To say a change is big, use another word (large, \
+big, sharp, steep, sizeable, notable), and if it isn't statistically significant, still say it may be \
+chance. A trend over periods (theme_trend, count_reviews) has no test: if you draw a conclusion from \
+one, say it is untested.
 - Ratings by theme are associations: a theme whose reviews rate low is what unhappy reviewers talk \
 about, not necessarily why they are unhappy.
 

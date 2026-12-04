@@ -546,14 +546,16 @@ TOOLS = [
     Tool(
         "theme_changes", "Comparing periods",
         "How each theme's share of reviews, and the negative share of its own reviews, changed between two "
-        "periods, with significance tests corrected for testing every theme. By default the latest period "
+        "periods, and whether each change is statistically significant, corrected for testing every theme "
+        "(the _significant fields decide; the p-values alone don't). By default the latest period "
         "with enough reviews against the one before. Also lists the latest periods to choose from.",
         ThemeChangesInput, run_theme_changes,
     ),
     Tool(
         "theme_ratings", "Comparing ratings by theme",
         "For each theme, the average rating of the reviews that raise it against the reviews that don't, "
-        "its effect on the overall average, and whether the difference is significant. Most negative effect first.",
+        "its effect on the overall average, and whether the difference is statistically significant, corrected for testing every theme "
+        "(the significant field decides; the p-value alone doesn't). Most negative effect first.",
         ThemeRatingsInput, run_theme_ratings,
     ),
     Tool(

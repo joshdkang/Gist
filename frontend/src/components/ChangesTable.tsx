@@ -129,19 +129,19 @@ export function ChangesTable({ entityId, data }: { entityId: string; data: Theme
           <p className="text-sm text-muted">
             {formatNumber(data.current_reviews)} reviews in {now} against {formatNumber(data.previous_reviews)} in {before}.{" "}
             {showAll
-              ? `All ${rows.length} themes; ${clear.length} with a significant change.`
-              : `${clear.length} ${clear.length === 1 ? "theme changed" : "themes changed"} significantly.`}
+              ? `All ${rows.length} themes; ${clear.length} with a statistically significant change.`
+              : `${clear.length} ${clear.length === 1 ? "theme" : "themes"} with a statistically significant change.`}
           </p>
         </div>
         {others > 0 && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} className="size-4" />
-            Show the {others} {others === 1 ? "theme" : "themes"} with no significant change
+            Show the {others} {others === 1 ? "theme" : "themes"} with no statistically significant change
           </label>
         )}
       </div>
       {shown.length === 0 ? (
-        <p className="border-t border-line px-5 py-4 text-sm">No theme&apos;s mentions or negative share changed significantly.</p>
+        <p className="border-t border-line px-5 py-4 text-sm">No theme had a statistically significant change in mentions or negative share.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1040px] border-collapse text-[15px]">
@@ -203,7 +203,7 @@ export function ChangesTable({ entityId, data }: { entityId: string; data: Theme
         </div>
       )}
       <p className="border-t border-line px-5 py-3 text-[13px] text-muted">
-        Select a theme to open its page with both periods chosen in its trend. Changes in grey are not significant.
+        Select a theme to open its page with both periods chosen in its trend. Changes in grey are not statistically significant.
       </p>
     </section>
   );

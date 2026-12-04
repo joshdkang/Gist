@@ -115,12 +115,12 @@ function ChangeTable({
 }) {
   const what = negative ? "negative share" : "share of mentions";
   const othersNote =
-    others > 0 ? `${others} ${others === 1 ? "theme" : "themes"} with no significant change in ${what}.` : "";
+    others > 0 ? `${others} ${others === 1 ? "theme" : "themes"} with no statistically significant change in ${what}.` : "";
   return (
     <div className="break-inside-avoid">
       <h3 className="text-sm font-semibold">{title}</h3>
       {lines.length === 0 ? (
-        <p className="mt-1 text-sm">No theme&apos;s {what} changed significantly.</p>
+        <p className="mt-1 text-sm">No theme had a statistically significant change in {what}.</p>
       ) : (
         <div className="overflow-x-auto print:overflow-visible">
         <table className="mt-1 w-full border-collapse text-sm">
@@ -183,7 +183,7 @@ function ChangesSection({ data }: { data: ThemeChanges }) {
         note={
           <>
             {formatNumber(data.current_reviews)} reviews in {currentName} against {formatNumber(data.previous_reviews)} in{" "}
-            {previousName}. Only significant changes are listed.
+            {previousName}. Only statistically significant changes are listed.
           </>
         }
       >
@@ -196,7 +196,7 @@ function ChangesSection({ data }: { data: ThemeChanges }) {
           {Math.min(data.current_reviews, data.previous_reviews) < FEW_REVIEWS && (
             <p className="rounded-lg border border-warn-line bg-warn-bg px-4 py-2 text-sm">
               One of these periods has fewer than {FEW_REVIEWS} reviews, so only large changes can be confirmed as
-              significant.
+              statistically significant.
             </p>
           )}
           <ChangeTable
@@ -264,14 +264,14 @@ function RatingsSection({ data }: { data: ThemeRatings }) {
             The average rating of reviews that mention each theme, against reviews that don&apos;t, across{" "}
             {formatNumber(data.rated_reviews)} rated reviews averaging {formatAverage(data.average, scale)}. The effect is
             how much higher or lower the overall average would be if those reviews were rated like the rest. Only
-            significant differences are listed.
+            statistically significant differences are listed.
           </>
         }
       >
         Ratings by theme
       </SectionTitle>
       {raising.length + lowering.length === 0 && (
-        <p className="text-sm">No theme&apos;s ratings differ significantly from the rest.</p>
+        <p className="text-sm">No theme&apos;s ratings show a statistically significant difference from the rest.</p>
       )}
       {raising.length + lowering.length > 0 && (
         <div className="overflow-x-auto print:overflow-visible">
@@ -294,7 +294,7 @@ function RatingsSection({ data }: { data: ThemeRatings }) {
       )}
       {others > 0 && (
         <p className="text-xs text-muted">
-          {others} {others === 1 ? "theme" : "themes"} with no significant difference.
+          {others} {others === 1 ? "theme" : "themes"} with no statistically significant difference.
         </p>
       )}
     </section>
@@ -466,9 +466,9 @@ export default function SummaryPage() {
                 than 100%.
               </li>
               <li>
-                Significant changes and differences are those unlikely to be explained by random variation in which
+                Statistically significant changes and differences are those unlikely to be explained by random variation in which
                 customers left reviews. Because every theme is tested at once, the bar is set so that no more than about 1
-                in 20 results marked significant should be a fluke.
+                in 20 results marked statistically significant should be a fluke.
               </li>
               <li>Ratings by theme show an association, not proof that a theme causes the rating.</li>
             </ul>

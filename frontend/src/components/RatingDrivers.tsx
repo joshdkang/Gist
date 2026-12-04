@@ -171,12 +171,12 @@ function RatingTable({ entityId, data, scale, several }: { entityId: string; dat
         {others > 0 && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} className="size-4" />
-            Show the {others} {others === 1 ? "theme" : "themes"} with no significant difference
+            Show the {others} {others === 1 ? "theme" : "themes"} with no statistically significant difference
           </label>
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="border-t border-line px-5 py-4 text-sm">No theme&apos;s ratings differ significantly from the rest.</p>
+        <p className="border-t border-line px-5 py-4 text-sm">No theme&apos;s ratings show a statistically significant difference from the rest.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px] border-collapse text-[15px]">
@@ -265,7 +265,7 @@ export function RatingDrivers({
         <Explanation data={data} scale={scale} several={several} />
       </div>
       {lowering.length + raising.length === 0 && (
-        <p className="border-t border-line px-5 py-4 text-sm">No theme&apos;s ratings differ significantly from the rest.</p>
+        <p className="border-t border-line px-5 py-4 text-sm">No theme&apos;s ratings show a statistically significant difference from the rest.</p>
       )}
       <Group title="Raise the average" impacts={raising} {...shared} />
       <Group title="Lower the average" impacts={lowering} {...shared} />
@@ -277,7 +277,7 @@ export function RatingDrivers({
             onClick={() => setShowRest(!showRest)}
             className="w-full px-5 py-3 text-left text-sm text-link hover:underline"
           >
-            {showRest ? "▾" : "▸"} {rest.length} {rest.length === 1 ? "theme" : "themes"} with no significant difference
+            {showRest ? "▾" : "▸"} {rest.length} {rest.length === 1 ? "theme" : "themes"} with no statistically significant difference
           </button>
           {showRest && (
             <ul>

@@ -73,7 +73,7 @@ test("the period comparison lists significant changes, and the rest on request",
   await page.getByRole("button", { name: "Year" }).click();
   const heading = page.getByRole("heading", { name: /compared with/ });
   await expect(heading).toBeVisible();
-  const box = page.getByRole("checkbox", { name: /with no significant change/ });
+  const box = page.getByRole("checkbox", { name: /with no statistically significant change/ });
   if (await box.count()) {
     const before = await page.locator("tbody tr").count();
     await box.check();

@@ -89,7 +89,7 @@ function ChangeRow({
   const tone =
     sort === "negative" && clear && delta !== null ? (delta > 0 ? "bg-neg" : "bg-pos") : clear ? "bg-fg" : "bg-line-strong";
   const deltaText =
-    delta === null ? "—" : `${formatChange(delta)}${clear ? "" : " (not significant)"}`;
+    delta === null ? "—" : `${formatChange(delta)}${clear ? "" : " (not statistically significant)"}`;
 
   return (
     <li className="grid grid-cols-1 gap-x-6 gap-y-2 border-t border-line px-5 py-4 sm:grid-cols-[minmax(0,1fr)_200px_200px]">
@@ -165,7 +165,7 @@ function ChangesList({ entityId, data, sort }: { entityId: string; data: ThemeCh
       </div>
       {clear.length === 0 ? (
         <p className="border-t border-line px-5 py-4 text-sm">
-          No theme&apos;s {what} changed significantly.
+          No theme had a statistically significant change in {what}.
         </p>
       ) : (
         <ul>
@@ -183,7 +183,7 @@ function ChangesList({ entityId, data, sort }: { entityId: string; data: ThemeCh
             className="w-full px-5 py-3 text-left text-sm text-link hover:underline"
           >
             {showUnclear ? "▾" : "▸"} {unclear.length} {unclear.length === 1 ? "theme" : "themes"} with no
-            significant change in {what}
+            statistically significant change in {what}
           </button>
           {showUnclear && (
             <ul>
@@ -242,9 +242,9 @@ export default function ChangesPage() {
           <PageTitle>Period comparison</PageTitle>
           <p className="mt-1 max-w-2xl text-muted">
             Each theme&apos;s share of one period&apos;s reviews against another period (by default, the one before). Shares, not counts, so a
-            busier period doesn&apos;t make everything look like it grew. Significant changes are those unlikely to be
+            busier period doesn&apos;t make everything look like it grew. Statistically significant changes are those unlikely to be
             explained by random variation in which customers left reviews. Because every theme is tested at once,
-            the bar is set so that no more than about 1 in 20 changes marked significant should be a fluke.
+            the bar is set so that no more than about 1 in 20 changes marked statistically significant should be a fluke.
           </p>
         </div>
 
@@ -292,7 +292,7 @@ export default function ChangesPage() {
               <p className="rounded-lg border border-warn-line bg-warn-bg px-4 py-3 text-sm">
                 {data.previous_reviews === 0
                   ? `${name(data.previous_start)} has no reviews, so there is nothing to compare with. Pick another period to compare with.`
-                  : `One of these periods has fewer than ${FEW_REVIEWS} reviews, so only large changes can be confirmed as significant. A longer interval may help.`}
+                  : `One of these periods has fewer than ${FEW_REVIEWS} reviews, so only large changes can be confirmed as statistically significant. A longer interval may help.`}
               </p>
             )}
             {data.themes.length === 0 ? (
