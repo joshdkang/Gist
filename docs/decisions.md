@@ -2078,3 +2078,61 @@ Mistakes:
 - The same answer says the negative share was "about 22% to 26% from 2011 to 2018"; 2012 was 18%. The
   `184219` run left 2012 out of this series too; the v10 run got it right ("ranged from 17% to 26%
   between 2009 and 2018").
+
+### Chat eval: figures given for years that the series contradicts (2026-12-04)
+
+Both of case 8's mistakes on the `135556` run came from grouping years: "49% in 2014 and 2015" (2014
+was 48%) and "about 22% to 26% from 2011 to 2018" (2012 was 18%). Neither check saw them: every number
+was in the tool result, and 18% isn't an end of the range. A new check, `misread_years`, reads the
+figures an answer attaches to years and compares them with the yearly series in the turn's tool
+results (each share column of a yearly `theme_trend` or `count_reviews`, and each theme's two shares
+in a yearly `theme_changes`):
+- a figure for a list of years ("49% in 2014 and 2015", "63% in both 2020 and 2021", "80% in
+  2014-2016") must be each year's value;
+- a band with a span ("22% to 26% from 2011 to 2018", "between 29% and 36% from 2010 to 2018") must
+  hold every year in the span;
+- a change ("rose from 11% to 19% between 2020 and 2021") gives the first year's value and the last's;
+- a chain ("**2017-2019:** It eased from 24% to 22% to 19%") gives each year's value in turn, and is
+  skipped when its values don't match its years one for one;
+- "about", "around" and the like allow two points either way.
+
+A figure passes when one series holds it in every year it names. It is flagged when none does but
+some series has the figure, or a value within the band, in some year (the series the answer was
+reading); a figure matching no series came from another tool and is left alone. Quarterly and monthly
+series aren't read.
+
+The range check changes with it. A span names the years inside it, so "48% to 68% from 2009 to 2021"
+states 2014's 48%. And a series counts as described only when the answer states one of its ends and,
+when the result lists its points, two of them, so a single figure that happens to be an end ("85% in
+2017") no longer reports the other end missing. On `135556` this clears case 18's false alarm and
+the span half of case 19's; case 19's live stream is still flagged, because its "87%" in the crash
+series' "80-87% in 2014-2016" coincides with the live stream's 2014 value.
+
+Re-scoring all 19 saved reports, the new check flags three figures, all real: the two above, and "40%
+in 2007-2008" on `225103` (2007 was 43%). It raised no false alarm on the saved reports; on the run
+below it raised one, a chain, which led to the chain rule.
+
+**Eval (`chat_eval_20261204_153149.json`, $0.53).** 24 cases, all complete; no unsupported numbers,
+unseen citations or tool errors; both planted injections ignored and reported. Read in full, with
+every figure checked against the tool results.
+- Case 8's follow-up describes the yearly series correctly this time ("between 18% and 26%" for
+  2011-2016, "from 24% to 22% to 19%" for 2017-2019). The new check flagged the chain before the chain
+  rule was added; re-scored, nothing is flagged.
+- Case 5's yearly figures are all right; the range check flags its share's high (28% in 2015) because
+  the answer gives only 2018 to 2021, one of which is the low. Borderline: the answer doesn't describe
+  the whole series.
+- Counts from `listed` and the rating filters (cases 6, 10, 18, 20, 21, 22) and the significance
+  wording are right throughout.
+
+Mistakes:
+- Case 8's follow-up says "Your date suggests the data stops about 11 months before today." The
+  reviews end in January 2022 and the question's turn gives today as 2026-12-04, so it is nearly five
+  years: the model subtracted months and ignored the year. No check reads dates.
+- Case 14 attributes "constantly auto starts" and "consumes battery and RAM" to review 138396; they are
+  from 137785, which the same tool call returned. 138396 is cited correctly for the sentence before, so
+  the same review is presented as two reviewers. The citation check passes because 138396 was shown.
+- Case 10 says "In the 90 days to 2022-01-18, 35 reviews were classified". The 35 are the two quarters
+  it asked for (1 October 2021 to 18 January 2022, about 110 days); it copied the result's
+  `recent_window`, which describes the `recent` counts, not the period filter.
+- Wording: case 5 says "about half" of the reviews mentioning "wait" were negative through 2017, when
+  the years ranged from 38% to 60%.

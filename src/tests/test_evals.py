@@ -255,6 +255,75 @@ def test_missing_range_ends_flags_a_series_described_without_one_extreme():
     assert missing_range_ends("- 2014: 0.2% of reviews\n- 2017: 1% of reviews", [small]) == []
 
 
+def yearly_trend(shares: dict[str, str], negatives: dict[str, str]) -> str:
+    import json
+
+    return json.dumps({
+        "columns": ["period_start", "theme_reviews", "share_of_period", "negative_share_of_its_reviews"],
+        "rows": [[f"{year}-01-01", 10, shares[year], negatives[year]] for year in shares],
+        "share_of_period_range": {"low": "48% (2014-01-01)", "high": "68% (2009-01-01)"},
+    })
+
+
+def test_a_span_of_years_states_the_years_inside_it_and_one_figure_doesnt_describe_a_series():
+    from chat_questions import missing_range_ends
+
+    trend = yearly_trend(
+        {"2009": "68%", "2013": "54%", "2014": "48%", "2015": "49%"},
+        {"2009": "17%", "2013": "26%", "2014": "25%", "2015": "25%"},
+    )
+    assert missing_range_ends("It was 48% to 68% from 2009 to 2015.", [trend]) == []
+    assert missing_range_ends("It was 68% in 2009 and 54% in 2013.", [trend]) == [
+        "share_of_period_range low 48% (2014-01-01)",
+    ]
+    # One figure that happens to be an end isn't a description of the series.
+    assert missing_range_ends("In 2014 it was 48%.", [trend]) == []
+
+
+def test_misread_years_flags_figures_the_yearly_series_contradicts():
+    import json
+
+    from chat_questions import misread_years
+
+    trend = yearly_trend(
+        {"2010": "49%", "2011": "50%", "2012": "54%", "2013": "54%", "2014": "48%", "2015": "49%", "2020": "63%", "2021": "63%"},
+        {"2010": "17%", "2011": "26%", "2012": "18%", "2013": "26%", "2014": "25%", "2015": "25%", "2020": "11%", "2021": "19%"},
+    )
+    answer = (
+        "It was 49% in 2014 and 2015, and 63% in both 2020 and 2021 [r:4].\n"
+        "- The negative share was about 22% to 26% from 2011 to 2015."
+    )
+    assert misread_years(answer, [trend]) == [
+        "'49% in 2014 and 2015' (share_of_period 2014: 48%)",
+        "'22% to 26% from 2011 to 2015' (negative_share_of_its_reviews 2012: 18%)",
+    ]
+    right = (
+        "It was 48% in 2014 and 49% in 2015, 54% in 2012-2013, and 48–54% between 2012 and 2014. "
+        "The negative share rose from 11% to 19% between 2020 and 2021, and was about 25% from 2013 to 2015. "
+        "One reviewer in 2014 said 90% of visits were slow."
+    )
+    assert misread_years(right, [trend, "not json"]) == []
+    # A change gives the first and last year's values, not a band.
+    assert misread_years("It rose from 17% to 26% from 2010 to 2011.", [trend]) == []
+    assert misread_years("It fell from 26% to 11% from 2013 to 2020.", [trend]) == []
+    assert misread_years("It fell from 25% to 11% from 2013 to 2020.", [trend]) == [
+        "'25% to 11% from 2013 to 2020' (negative_share_of_its_reviews 2013: 26%)",
+    ]
+    # A chain gives each year's value in turn; one that doesn't match its years is skipped.
+    assert misread_years("**2013-2015:** It eased from 26% to 25% to 25%.", [trend]) == []
+    assert misread_years("**2013-2015:** It eased from 26% to 25% to 19%.", [trend]) == [
+        "'2013-2015:** It eased from 26% to 25% to 19%' (negative_share_of_its_reviews 2015: 25%)",
+    ]
+    assert misread_years("It went from 26% to 25% to 1% from 2013 to 2020.", [trend]) == []
+    # A comparison of two years gives each theme's two shares.
+    changes = json.dumps({
+        "interval": "year", "period": "2017-01-01", "compared_with": "2016-01-01",
+        "themes": [{"name": "Push", "share_pct": ["12%", "20%"], "negative_pct_of_its_reviews": ["50%", "40%"]}],
+    })
+    assert misread_years("Push rose from 12% in 2016 to 20% in 2017.", [changes]) == []
+    assert misread_years("Push was 20% in 2016.", [changes]) == ["'20% in 2016' (Push share_pct 2016: 12%)"]
+
+
 def test_series_claims_flags_whole_series_wording_about_periods():
     from chat_questions import series_claims
 
