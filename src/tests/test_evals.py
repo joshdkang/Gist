@@ -224,6 +224,37 @@ def test_a_key_is_drafted_from_the_labels_and_scores_a_report(tmp_path):
         cl.score_report(read, report)
 
 
+def test_missing_range_ends_flags_a_series_described_without_one_extreme():
+    import json
+    from chat_questions import missing_range_ends
+
+    trend = json.dumps({
+        "share_of_period_range": {"low": "48% (2014-01-01)", "high": "68% (2009-01-01)"},
+        "negative_share_range": {
+            "low": "11% (2020-01-01)", "high": "40% (2008-01-01)", "left_out": "2007-01-01 (under 20 reviews each)",
+        },
+    })
+    # The negative share's low is stated and its high is not; the share's range is stated in full.
+    answer = (
+        "It ranged from 48% (2014) to 68% (2009).\n"
+        "- The negative share was 17% in 2009 and hit its low of 11% in 2020 [r:5]."
+    )
+    assert missing_range_ends(answer, [trend]) == ["negative_share_range high 40% (2008-01-01)"]
+    # Both ends stated, in different sentences: nothing missing.
+    assert missing_range_ends(answer + " Complaints peaked at 40% in 2008.", [trend]) == []
+    # A series the answer doesn't describe isn't flagged, nor is a value with the wrong year or a longer number.
+    assert missing_range_ends("Service is 55% of reviews.", [trend]) == []
+    assert missing_range_ends("The low was 11% in 2019, and 140% in 2008 is impossible.", [trend]) == []
+    # Ties name several periods; either year counts.
+    tie = json.dumps({"over_time": {"share_of_period_range": {"low": "1% (2020-01-01)", "high": "5% (2009-01-01, 2010-01-01)"}}})
+    assert missing_range_ends("Between 1% in 2020 and 5% in 2010.", [tie]) == []
+    assert missing_range_ends("It fell to 1% in 2020.", [tie, "not json"]) == ["share_of_period_range high 5% (2009-01-01, 2010-01-01)"]
+    # A small share counts in either form it is given in.
+    small = json.dumps({"share_of_period_range": {"low": "<1% (0.2%) (2014-01-01)", "high": "1% (2017-01-01)"}})
+    assert missing_range_ends("- 2014: 1 review (<1%, 0.2%)\n- 2017: 2 reviews (1%)", [small]) == []
+    assert missing_range_ends("- 2014: 0.2% of reviews\n- 2017: 1% of reviews", [small]) == []
+
+
 def test_series_claims_flags_whole_series_wording_about_periods():
     from chat_questions import series_claims
 
