@@ -265,6 +265,7 @@ async def test_the_tools_return_the_pages_numbers(call, seeded, chat_setup):
     assert [(theme["id"], theme["reviews"]) for theme in listing["themes"]] == [(theme["id"], theme["review_count"]) for theme in page["themes"]]
     assert [theme["name"] for theme in listing["emerging_topics"]] == ["Parking"]
     assert sum(row[1] for row in trend["rows"]) == 15   # Parking with Valet merged in
+    assert "share_of_period_range" in trend and "negative_share_range" in trend
     assert ratings["rated_reviews"] == 40
     # Meaning search without an embedder falls back to words, and says so.
     assert "note" in search and len(search["reviews"]) == 3
@@ -428,3 +429,21 @@ def test_shares_and_changes_are_rounded_as_the_pages_show_them():
     assert points(0.01) == "+1 pt"
     assert points(0.002) == "+<1 pt"
     assert points(0) == "0 pts"
+
+
+def test_series_range_names_the_extremes_and_the_periods_left_out():
+    from chat_tools import series_range
+
+    points = [
+        ("2007-01-01", 0, 10), ("2009-01-01", 5, 96), ("2010-01-01", 7, 141),
+        ("2020-01-01", 2, 155), ("2021-01-01", 4, 161), ("2022-01-01", 0, 10),
+    ]
+    # 5.2% and 4.96% both show as 5%, so both are the high; the two small years are named, not used.
+    assert series_range(points) == {
+        "low": "1% (2020-01-01)", "high": "5% (2009-01-01, 2010-01-01)",
+        "left_out": "2007-01-01, 2022-01-01 (under 20 reviews each)",
+    }
+    assert series_range([("2021-01-01", 3, 25), ("2022-01-01", 1, 30)]) == {
+        "low": "3% (2022-01-01)", "high": "12% (2021-01-01)",
+    }
+    assert series_range([("2022-01-01", 1, 5)]) is None

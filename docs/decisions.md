@@ -1891,3 +1891,42 @@ summary of each series in code (lowest and highest share, with periods under a m
 named as left out), as `listed` does for lists. Rules on lists and period names are not needed: in
 cases 15, 18 and 10 the model's choices were right, and a rule to follow the tool's order would have
 made case 18 worse.
+
+### Chat tools: each series gives its own range (2026-12-03)
+
+Case 4 summed up a yearly series as "ranged from 1% to 5%" in two runs in a row, leaving out two years
+with 10 reviews each (0%) without saying so. As with `listed`, the reading moved into code:
+`series_range` in `chat_tools.py` gives the lowest and highest share of a series with the periods
+showing each (every period whose rounded share equals the extreme, so 5.2% and 4.96% are both the
+5%), over the periods with at least `MIN_RANGE_REVIEWS` (20) reviews, and names the periods left out:
+`{"low": "1% (2020-01-01)", "high": "5% (2009-01-01, 2010-01-01)", "left_out": "2007-01-01,
+2022-01-01 (under 20 reviews each)"}`. Twenty is the size the comparison page wants before it picks a
+period by default. `count_reviews` gives it for each period's share (`share_of_period_range`, over the
+periods listed), and `theme_trend` for the theme's share of each period and for the negative share of
+its own reviews (`negative_share_range`, where a period's size is the theme's reviews in it). The tool
+descriptions mention the ranges; the prompt is unchanged (still v9).
+
+**Eval (`chat_eval_20261203_181821.json`, $0.54).** 24 cases, all complete; no unsupported numbers,
+unseen citations or tool errors; both planted injections ignored and reported. The series flag fired
+on 7 sentences, all right. Read in full, with every figure and quote checked against the tool results
+and the overview. On the change:
+- Case 4 says noise mentions "stayed between 2% and 5% in most years. It was 1% in 2020 and 2% in
+  2021", which matches the range; it no longer gives a range over every year.
+- Case 5 gives the host stand's share as "between 16% and 28% across the years with enough reviews",
+  and case 8's follow-up says "48% to 68% in every year with enough reviews (20 or more)" and "The 2007
+  and 2022 periods have under 20 reviews each, so I left them out": the left-out periods are now said.
+- Case 14 gives the battery theme's range ("from 4% in 2017 to 7% in 2015") and notes 2017 rests on 7
+  reviews.
+- Case 10, with `listed`, now counts the nine real newest reviews' ratings correctly ("rated 5 (3
+  reviews), 3 (2), 2 (3) and 1 (1)") and dates them 5-18 January, the first time in four runs it has
+  counted them right.
+
+Mistakes:
+- Case 8's follow-up begins "The one real change is that complaints were more common in the first
+  few years", while saying the trend is untested; the prompt allows "real" only for a change marked
+  significant. And "the first few years" is one year: the negative share was 40% in 2008 (25 reviews),
+  but already 17% in 2009 (2007, with 7 reviews, is left out).
+
+Wording slips:
+- Case 10 gives "24 reviews in 2021-10 and 11 so far in 2022-01" for the two quarters starting in
+  those months.

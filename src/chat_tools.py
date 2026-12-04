@@ -47,6 +47,7 @@ REVIEW_CHARS = 600       # of each review's text in a result
 MAX_REVIEWS = 10         # per call of a review tool
 MAX_PERIODS_LISTED = 40  # the latest periods a changes or count result lists
 MAX_THEMES_COUNTED = 12  # the themes a count result lists, most reviews first
+MIN_RANGE_REVIEWS = 20   # a period with fewer reviews is left out of a series' range, and named
 
 
 class ToolError(Exception):
@@ -90,6 +91,28 @@ def points(change: float) -> str:
 
 def share_of(part: int, whole: int) -> str | None:
     return percent(part / whole) if whole else None
+
+
+def series_range(points: list[tuple[str, int, int]]) -> dict[str, str] | None:
+    """The lowest and highest share in a series of (period_start, part, whole), worked out in code so
+    the model copies it instead of reading the extremes off the rows (it gave a range that skipped
+    two years in two eval runs). Periods with fewer than MIN_RANGE_REVIEWS reviews are left out, since
+    a share of a handful of reviews swings widely, and are named so the answer can say so. Every
+    period showing the extreme share, as rounded, is listed."""
+    counted = [(start, part / whole) for start, part, whole in points if whole >= MIN_RANGE_REVIEWS]
+    if not counted:
+        return None
+    shown = [(start, percent(share), share) for start, share in counted]
+    low = min(shown, key=lambda point: point[2])[1]
+    high = max(shown, key=lambda point: point[2])[1]
+    summary = {
+        "low": f"{low} ({', '.join(start for start, shown_share, _ in shown if shown_share == low)})",
+        "high": f"{high} ({', '.join(start for start, shown_share, _ in shown if shown_share == high)})",
+    }
+    left_out = [start for start, _, whole in points if whole < MIN_RANGE_REVIEWS]
+    if left_out:
+        summary["left_out"] = f"{', '.join(left_out)} (under {MIN_RANGE_REVIEWS} reviews each)"
+    return summary
 
 
 def day(moment: datetime | None) -> str | None:
@@ -376,6 +399,12 @@ async def run_theme_trend(context: ToolContext, given: ThemeTrendInput) -> dict[
              share_of(point.sentiment.negative, point.sentiment.total)]
             for point in trend.points
         ],
+        "share_of_period_range": series_range(
+            [(day(point.period_start), point.sentiment.total, point.period_reviews) for point in trend.points]
+        ),
+        "negative_share_range": series_range(
+            [(day(point.period_start), point.sentiment.negative, point.sentiment.total) for point in trend.points]
+        ),
     }
 
 
@@ -453,6 +482,7 @@ async def run_count_reviews(context: ToolContext, given: CountReviewsInput) -> d
             "columns": ["period_start", "reviews", "all_classified_reviews_in_period", "share_of_period"],
             "rows": rows[-MAX_PERIODS_LISTED:],
             "earlier_periods_left_out": max(0, len(rows) - MAX_PERIODS_LISTED),
+            "share_of_period_range": series_range([(row[0], row[1], row[2]) for row in rows[-MAX_PERIODS_LISTED:]]),
         },
         "themes_they_raise": [
             {"id": theme.id, "name": theme.name, "reviews": theme.count} for theme in raised[:MAX_THEMES_COUNTED]
@@ -528,7 +558,8 @@ TOOLS = [
     ),
     Tool(
         "theme_trend", "Reading a theme's trend",
-        "One theme's reviews per period by sentiment, with the entity's reviews in each period (for its share).",
+        "One theme's reviews per period by sentiment, with the entity's reviews in each period (for its share), "
+        "and the lowest and highest of each share over the periods with enough reviews.",
         ThemeTrendInput, run_theme_trend,
     ),
     Tool(
@@ -548,7 +579,8 @@ TOOLS = [
     Tool(
         "count_reviews", "Counting reviews",
         "How many reviews match a search (a topic that isn't a theme, such as a feature's name) or other filters: "
-        "the total and share, the count per period against all reviews, their average rating and distribution, and "
+        "the total and share, the count per period against all reviews (with the lowest and highest share), their "
+        "average rating and distribution, and "
         "the themes they raise. Use it for how many, how often and over time; search_reviews to read them.",
         CountReviewsInput, run_count_reviews,
     ),
