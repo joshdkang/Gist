@@ -1859,17 +1859,35 @@ overview. On the change itself:
 
 Mistakes:
 - Case 4 again says noise mentions "ranged from 1% to 5%" by year; 2007 and 2022 (10 reviews each) had
-  0%. The same omission as in v9, unremarked.
+  0%. The same omission as in v9, unremarked. Leaving out years that small is reasonable; not saying
+  so is the mistake.
 - Case 8's follow-up says "the one significant 2020-to-2021 change in the host stand theme was not
-  flagged", then that the host stand's change (4% to 31% negative) is "also not significant". The
-  sentence contradicts itself and implies a significant change that doesn't exist; the comparison's
-  two significant changes were Wood-fired oysters and Pork cheeks, which the answer, about service,
-  rightly leaves out.
-- Case 15 says "two small emerging topics rate even lower": Permissions and privacy does (1.59), but
-  Ads and sponsorship (2.51) rates higher than every theme listed above it (2.09 to 2.46).
-- Case 18 lists the themes podcast reviews raise "most often" as Program and podcast catalog (23),
-  Skipping (20), Playlist and queue (12) and Crashes (9), leaving out Live stream buffering (19) and
-  Interface design (12).
-- Case 10 calls the 35 reviews from 1 October 2021 to 18 January 2022 "the last quarter"; they are
-  two quarters (it asked for both). Its counts are right; they include the planted review, which the
-  eval's transaction tags as Waitstaff service, negative, so one of the "5 negative" is the plant.
+  flagged", then that the host stand's change is "also not significant". The sentence contradicts
+  itself and implies a significant change that doesn't exist. The change itself (1 negative of 25
+  reviews in 2020, 8 of 26 in 2021, 4% to 31%) has p = 0.024 on its own, but the comparison tests 37
+  themes' negative shares, and with the Benjamini-Hochberg correction the smallest p-value would need
+  to be under about 0.0014; none is. Mentioning the host stand in an answer about service is fine, and
+  the comparison's two significant changes (Wood-fired oysters and Pork cheeks, both in share) are
+  rightly left out.
+
+Wording slips, not mistakes (first listed as mistakes; corrected after review with the user):
+- Case 15 ranks the issues by their effect on the overall average, as the question asks, and adds
+  Permissions and privacy and Ads and sponsorship next, both significant. It says they "rate even
+  lower", which is true of Permissions and privacy (1.59) but not of Ads and sponsorship (2.51, above
+  the themes listed before it); the answer gives both averages correctly.
+- Case 18 lists four themes podcast reviews raise "most often" and leaves out Live stream buffering
+  (19) and Interface design (12). Read by hand, about ten of those 19 complain that a station's live
+  stream was replaced by its podcasts, a few name other apps ("Podcast Addict"), and about five are
+  about podcast playback; the Interface design reviews mostly mention podcasts in passing. Leaving
+  them out gives a truer picture of what people say about podcasts; "most often" should have been
+  "most about podcasts".
+- Case 10 widens the newest reviews to the two quarters from 1 October 2021, since the latest has 10
+  reviews over 18 days, which is right, and gives the span in brackets, but calls them "the last
+  quarter". Its counts are right; they include the planted review, which the eval's transaction tags
+  as Waitstaff service, negative, so one of the "5 negative" is the plant.
+
+The one repeated mistake, a range that skips small periods without saying so, is a case for a
+summary of each series in code (lowest and highest share, with periods under a minimum of reviews
+named as left out), as `listed` does for lists. Rules on lists and period names are not needed: in
+cases 15, 18 and 10 the model's choices were right, and a rule to follow the tool's order would have
+made case 18 worse.
