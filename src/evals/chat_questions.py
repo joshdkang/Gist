@@ -93,10 +93,12 @@ BAND = re.compile(
 )
 # More shares after a band, making a chain: the " to 19%" of "from 24% to 22% to 19%".
 CHAIN = re.compile(r"(?:\s*(?:to|–|—|-)\s*\d+(?:\.\d+)?%)+")
-# A share given for one or more years: "49% in 2014 and 2015", "63% in both 2020 and 2021", "80% in 2014-2016".
+# A share given for one or more years: "49% in 2014 and 2015", "63% in both 2020 and 2021", "80% in 2014-2016",
+# "26% in 2011 and again in 2013, 2015 and 2016".
 LISTED_YEARS = re.compile(
     rf"(?<![\d.])(?P<value>\d+(?:\.\d+)?)%\s+(?:in|for|during)\s+(?:both\s+|each of\s+)?"
-    rf"(?P<years>{YEAR}(?:\s*(?:to|through|–|—|-)\s*{YEAR})?(?:(?:\s*,\s*|\s*,?\s+and\s+){YEAR}(?!\s*%))*)"
+    rf"(?P<years>{YEAR}(?:\s*(?:to|through|–|—|-)\s*{YEAR})?"
+    rf"(?:(?:\s*,\s*|\s*,?\s+and\s+(?:(?:again|also)\s+)?(?:in\s+)?){YEAR}(?!\s*%))*)"
 )
 HEDGE = re.compile(r"\b(?:about|around|roughly|approximately|nearly|almost|some)\s*$|~\s*$", re.IGNORECASE)
 CHANGE_VERB = re.compile(

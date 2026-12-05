@@ -2311,6 +2311,8 @@ Other mistakes:
 - Case 8 cites [r:53864] for a party that "felt pressured to leave quickly"; the review shown was
   53863. A miscopied ID, which the app drops, leaving the claim uncited.
 - Case 8's follow-up says the negative share "rose to 26% in 2011 and again in 2013, 2015 and 2016";
-  2015 was 25%. The years check doesn't read "again in".
+  2015 was 25%. The years check didn't read "again in"; a list of years now goes on through "and
+  again in", "and also in" and "and in", and re-scored, this is the only flag the change adds to the
+  day's saved reports.
 - Case 20 quotes "a facelift" where the review says "an facelift": the model corrected the reviewer's
   typo, which the quote check counts as a mismatch.
