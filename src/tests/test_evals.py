@@ -461,6 +461,7 @@ def test_unsupported_majorities_flags_uncounted_most_and_wrong_leans():
         "Noise comes up in 137 reviews, most of them under Atmosphere and noise (132).\n"
         "One-star reviewers mostly complain about service (76%).\n"
         "It is the one theme that isn't mostly negative.\n"
+        "In the 8 most typical ones I read, noise is the main complaint.\n"
         "The 10 most recent reviews are mixed. Waitstaff service comes up most often, and the theme that "
         "pulls the rating down most is Price and portions.\n"
         "One reviewer was refused a table though the room was mostly empty [r:2].\n"

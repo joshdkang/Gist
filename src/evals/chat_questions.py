@@ -624,8 +624,8 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
 MAJORITY_WORDS = re.compile(
     r"\b(?:mostly|largely|mainly|primarily|predominantly|chiefly|overwhelmingly|the (?:vast )?majority|the bulk)\b"
     # "most" only before "of", a plural ("most themes", "most podcast reviews") or a verb ("most don't").
-    # Not "the 10 most recent reviews" or "complain about most is ...".
-    r"|(?<!\bthe )(?<!\bat )(?<!\bnext )\bmost\s+(?!(?:recent|common|often|frequent)\b)"
+    # Not "the 10 most recent reviews", "the 8 most typical ones" or "complain about most is ...".
+    r"|(?<!\bthe )(?<!\bat )(?<!\bnext )(?<!\d )\bmost\s+(?!(?:recent|common|often|frequent)\b)"
     r"(?:of\b|(?:[a-z]+\s+)?[a-z]{2,}s\b|"
     r"(?:do|don't|did|didn't|say|said|have|had|like|liked|feel|felt|find|found|agree)\b)",
     re.IGNORECASE,
