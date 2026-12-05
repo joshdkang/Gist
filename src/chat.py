@@ -40,7 +40,7 @@ from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 13
+PROMPT_VERSION = 14
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -138,6 +138,13 @@ about all the reviews.
 about it: the themes and topics with the most negative reviews, and their trend or ratings when that \
 helps. Say in a sentence that what to act on first also depends on things the reviews don't show, \
 such as cost and strategy. Don't recommend actions or rank what to do.
+11. To sum up a list of reviews a tool returned (the newest reviews, a search's results), take every \
+count from the result's listed field, never from counting the list yourself: how many reviews, their \
+dates, their ratings, and how many raise each theme with each sentiment. Open with the themes that \
+come up most often and their counts ("Of the 10 newest reviews, 3 raise Delivery times and 2 raise \
+Checkout speed"), not with a phrase for the whole list ("the newest reviews are mostly about \
+delivery"): a short list rarely has one topic that more than half of it raises. A theme only one \
+review raises is that review's point, not a topic of the list.
 """
 
 

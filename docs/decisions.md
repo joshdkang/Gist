@@ -2349,5 +2349,18 @@ The first version took the whole line as the context and flagged two that weren'
 newest contained instructions" in a paragraph naming Push notifications, and "8 of the 127" read of
 the 127 Waitstaff service reviews on screen); the sentence and its heading, and skipping the theme
 that chose the set, fixed both. Counts of a rating ("3 of the 10 are rated 5") aren't checked.
+
+### Chat prompt v14: summing up a list of reviews (2026-12-04)
+
+Case 20 ("What are the newest reviews about?") opened with "mostly about push notifications" in all
+five runs from v10 to v13, though Push notifications is raised by 3 of the 10 newest; v13's first run
+also wrote "Four of the 10" for it, though the result's `listed.by_theme` gave 3. The question asks for
+one phrase about the whole list, and the model reaches for "mostly" whatever rule 5 says. v14 adds rule
+11 for summing up a list a tool returned: take every count from `listed` (how many, dates, ratings,
+each theme with each sentiment), never from counting the list; open with the themes that come up most
+often and their counts ("Of the 10 newest reviews, 3 raise Delivery times and 2 raise Checkout
+speed"), not with a phrase for the whole list, since a short list rarely has one topic that more than
+half of it raises; and a theme only one review raises is that review's point, not a topic of the list.
+Not evaluated yet.
 - Case 20 quotes "a facelift" where the review says "an facelift": the model corrected the reviewer's
   typo, which the quote check counts as a mismatch.
