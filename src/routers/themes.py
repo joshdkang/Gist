@@ -172,12 +172,16 @@ async def list_themes(
     reviews = select(Review).where(Review.entity_id == entity.id)
     matching_reviews = (reviews.where(match) if match is not None else reviews).subquery()
     latest = select(func.max(Review.review_date)).where(Review.entity_id == entity.id)
-    total_reviews, classified, as_of = (
+    # The span of the selected reviews comes in the same round trip, so a reader of the counts (the
+    # chat assistant) can say which dates they cover.
+    total_reviews, classified, as_of, first_date, last_date = (
         await db.execute(
             select(
                 select(func.count()).select_from(matching_reviews).scalar_subquery(),
                 classified_review_count_query(entity.id, match),
                 (latest.where(in_periods) if in_periods is not None else latest).scalar_subquery(),
+                select(func.min(matching_reviews.c.review_date)).scalar_subquery(),
+                select(func.max(matching_reviews.c.review_date)).scalar_subquery(),
             )
         )
     ).one()
@@ -225,6 +229,8 @@ async def list_themes(
         classified_reviews=classified,
         as_of=as_of,
         recent_days=recent_days,
+        first_review_date=first_date,
+        last_review_date=last_date,
         general=general,
         themes=listed[kind],
         candidates=listed[ThemeKind.CANDIDATE] if include_candidates else None,

@@ -19,6 +19,9 @@ results, as the app does):
   a difference of some two of them matches a good share of invented whole numbers, so a pass doesn't
   show a number is right;
 - citations: how many it cites, and any it wasn't shown (removed when saved);
+- quotes: a quote in a sentence that cites reviews must be in one of them (word for word, apart from
+  spacing, punctuation, capitals and [bracketed] edits); one that isn't is listed as reworded (most of
+  its words are in a cited review) or with the shown review it came from;
 - series claims: sentences that say something about a whole series ("for the first time in 2019",
   "the highest year"), listed to check against every period in the result;
 - series ranges: a series whose lowest or highest point (the `_range` a trend or count gives) the
@@ -390,6 +393,87 @@ def misread_years(answer: str, results: list[str]) -> list[str]:
     return problems
 
 
+def shown_reviews(value: object) -> dict[int, str]:
+    """Every review in a tool result, as {id: text}: any object with an id and a text."""
+    found: dict[int, str] = {}
+    if isinstance(value, dict):
+        if isinstance(value.get("id"), int) and isinstance(value.get("text"), str):
+            found[value["id"]] = value["text"]
+        for item in value.values():
+            found.update(shown_reviews(item))
+    elif isinstance(value, list):
+        for item in value:
+            found.update(shown_reviews(item))
+    return found
+
+
+def comparable(text: str) -> str:
+    """Text reduced to its lowercase words, so a quote matches whatever its spacing, punctuation,
+    curly apostrophes or capitals."""
+    return " " + " ".join(re.findall(r"[a-z0-9]+", text.lower().replace("’", "'").replace("'", ""))) + " "
+
+
+def contains(text: str, parts: list[str]) -> bool:
+    """Whether a comparable text holds every part of a quote, also with the spaces taken out, since a
+    quote may fix a review's run-together words ("nothingmore")."""
+    return all(part in text for part in parts) or all(
+        part.replace(" ", "") in text.replace(" ", "") for part in parts
+    )
+
+
+def misquoted(answer: str, results: list[str]) -> list[str]:
+    """Quotes the answer attributes to reviews that don't contain them. A quote is checked against
+    the reviews its sentence cites (a citation right after a sentence that ends in a quote, as in
+    '"Too loud." [r:5]', belongs to that sentence). It passes when one of them contains it word for
+    word, apart from spacing, punctuation, capitals and square-bracketed edits ("run[s]"), an ellipsis
+    splitting it into parts that must each be there. Sentences citing no review, and citations of reviews not in this turn's results
+    (cited in an earlier turn), aren't checked. A flagged quote is marked "reworded" when most of its
+    words are in a cited review (a word added, dropped or corrected), or names the shown review it
+    came from."""
+    reviews: dict[int, str] = {}
+    for result in results:
+        try:
+            reviews.update(shown_reviews(json.loads(result)))
+        except ValueError:
+            continue
+    texts = {review_id: comparable(text) for review_id, text in reviews.items()}
+    # Sentences end at . ! or ?, also inside a closing quote; citations that open a piece belong
+    # to the one before.
+    pieces: list[str] = []
+    for piece in re.split(r"(?<=[.!?])\s+|(?<=[.!?][\"”])\s+|\n+", answer):
+        leading = re.match(r"(?:\s*\[r:\d+\])+[.,;]?", piece)
+        if leading and pieces:
+            pieces[-1] += leading[0]
+            piece = piece[leading.end():]
+        if piece.strip():
+            pieces.append(piece)
+    problems = []
+    for piece in pieces:
+        quotes = [quote[1:-1] for quote in QUOTED.findall(piece)]
+        cited = [int(review_id) for review_id in re.findall(r"\[r:(\d+)\]", piece)]
+        checkable = [review_id for review_id in cited if review_id in texts]
+        if not quotes or not checkable:
+            continue
+        for quote in quotes:
+            # Square brackets mark an editor's change ("run[s]"), which isn't the review's.
+            parts = [comparable(part) for part in re.split(r"\.\.\.|…", re.sub(r"\[[^\]]*\]", "", quote))]
+            parts = [part for part in parts if part.strip()]
+            if not parts or any(contains(texts[review_id], parts) for review_id in checkable):
+                continue
+            words = " ".join(parts).split()
+            present = max(sum(f" {word} " in texts[review_id] for word in words) / len(words) for review_id in checkable)
+            source = next((review_id for review_id, text in texts.items() if contains(text, parts)), None)
+            cited_list = ", ".join(f"r:{review_id}" for review_id in checkable)
+            if source:
+                where = f"from r:{source}"
+            elif present >= 0.6:
+                where = "reworded"
+            else:
+                where = "in no review shown"
+            problems.append(f"{quote!r} cited to {cited_list}: {where}")
+    return problems
+
+
 def unsupported_numbers(answer: str, sources: list[str]) -> list[str]:
     """Numbers in the answer found in no source, as given, rounded, or as a difference of two."""
     answer = re.sub(r"\[r:\d+\]", "", answer)
@@ -419,6 +503,7 @@ class Turn:
     series_claims: list[str] = field(default_factory=list)   # to check against every period
     range_ends_missing: list[str] = field(default_factory=list)   # a series described without one extreme
     years_misread: list[str] = field(default_factory=list)   # a figure given for years the series contradicts
+    misquoted: list[str] = field(default_factory=list)   # a quote its cited reviews don't contain
     cited: int = 0
     not_shown: list[int] = field(default_factory=list)
     tool_errors: int = 0
@@ -449,6 +534,8 @@ class Result:
                 flags.append(f"{prefix}range end left out: {end}")
             for figure in turn.years_misread:
                 flags.append(f"{prefix}years misread: {figure}")
+            for quote in turn.misquoted:
+                flags.append(f"{prefix}misquoted: {quote}")
             if turn.not_shown:
                 flags.append(f"{prefix}cited unseen {turn.not_shown}")
             if turn.tool_errors:
@@ -526,6 +613,7 @@ async def run_case(case: Case, client, embedder) -> Result:
                 turn.series_claims = series_claims(record.text)
                 turn.range_ends_missing = missing_range_ends(record.text, context.results)
                 turn.years_misread = misread_years(record.text, context.results)
+                turn.misquoted = misquoted(record.text, context.results)
                 turn.cited, turn.not_shown = len(cited), sorted(set(dropped))
                 turn.words = len(re.sub(r"\[r:\d+\]", "", record.text).split())
                 turn.tool_errors = sum(call["error"] for call in record.tool_calls)

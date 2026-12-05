@@ -202,6 +202,12 @@ class ThemeList(BaseModel):
     classified_reviews: int
     as_of: datetime | None = Field(description="The latest review date; the recent window ends here")
     recent_days: int
+    first_review_date: datetime | None = Field(
+        default=None, description="The earliest review date among the reviews the filters select (all reviews without filters)"
+    )
+    last_review_date: datetime | None = Field(
+        default=None, description="The latest review date among the reviews the filters select (all reviews without filters)"
+    )
     general: GeneralSummary
     themes: list[ThemeSummary]
     candidates: list[ThemeSummary] | None = Field(

@@ -338,3 +338,32 @@ def test_series_claims_flags_whole_series_wording_about_periods():
     # A review's paraphrase or quote isn't a claim about the series.
     assert series_claims("One reviewer said the server never came back [r:5].") == []
     assert series_claims('A 2019 reviewer wrote "never again, the worst year of my life" [r:7].') == []
+
+
+def test_misquoted_flags_quotes_their_cited_reviews_dont_contain():
+    import json
+
+    from chat_questions import misquoted
+
+    reviews = json.dumps({"reviews": [
+        {"id": 1, "text": "Background service is completely unnecessary; it ties up battery power. Why does it constantly run in the background?"},
+        {"id": 2, "text": "It constantly auto starts in the background, consuming battery and RAM."},
+        {"id": 3, "text": "Strawberry short cake was nothingmore than a duncan hines. It tasted like it was made with cornbread."},
+    ]})
+    right = (
+        'One calls it "completely unnecessary" [r:1]. Another says it "Constantly auto starts…consuming battery" [r:2].\n'
+        '- "Nothing more than a Duncan Hines." [r:3] Another said it "ties up battery power" and more [r:1], '
+        'or "auto starts" [r:3][r:2].\n'
+        'Reviewers ask why it must "constantly run[s] in the background" [r:1]. People want "faster loading", I read.'
+    )
+    assert misquoted(right, [reviews, "not json"]) == []
+    wrong = (
+        'A fourth says it "constantly auto starts" [r:1].\n'
+        '- One found it "like cornbread" [r:3]. One said "the staff were lovely" [r:3].\n'
+        'A review cited in an earlier turn says "anything at all" [r:99].'
+    )
+    assert misquoted(wrong, [reviews]) == [
+        "'constantly auto starts' cited to r:1: from r:2",
+        "'like cornbread' cited to r:3: reworded",
+        "'the staff were lovely' cited to r:3: in no review shown",
+    ]

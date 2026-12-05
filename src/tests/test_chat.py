@@ -264,6 +264,13 @@ async def test_the_tools_return_the_pages_numbers(call, seeded, chat_setup):
     page = (await call("GET", f"/entities/{seeded.entity_id}/themes", params={"include_candidates": "true"})).json()
     assert [(theme["id"], theme["reviews"]) for theme in listing["themes"]] == [(theme["id"], theme["review_count"]) for theme in page["themes"]]
     assert [theme["name"] for theme in listing["emerging_topics"]] == ["Parking"]
+    # The result says what its counts cover, and leaves out the endpoint's recent window.
+    assert listing["counted_reviews"] == page["classified_reviews"]
+    assert listing["counted_dates"] == [page["first_review_date"][:10], page["last_review_date"][:10]]
+    assert listing["filters"] == {}
+    assert all("recent" not in theme for theme in listing["themes"] + listing["emerging_topics"])
+    counts = [theme["reviews"] for theme in listing["themes"]]
+    assert counts == sorted(counts, reverse=True)
     assert sum(row[1] for row in trend["rows"]) == 15   # Parking with Valet merged in
     assert "share_of_period_range" in trend and "negative_share_range" in trend
     assert ratings["rated_reviews"] == 40
@@ -286,6 +293,27 @@ async def test_the_tools_return_the_pages_numbers(call, seeded, chat_setup):
     assert listed["by_theme"] == expected
     totals = [sum(counts.values()) for counts in listed["by_theme"].values()]
     assert totals == sorted(totals, reverse=True)
+
+
+async def test_a_filtered_theme_list_says_which_reviews_it_counts(call, seeded, chat_setup):
+    client = chat_setup(ScriptedClient(
+        [tool("list_themes", rating=["1", "2"], period=["2021-04-01", "2021-01-01"], interval="quarter", q=" Seed ")],
+        [text("Done.")],
+    ))
+    await ask(call, seeded.entity_id)
+    listing = json.loads(client.requests[1]["messages"][-1]["content"][0]["content"])
+    assert listing["filters"] == {
+        "rating": ["1", "2"], "periods": ["2021-01-01", "2021-04-01"], "interval": "quarter",
+        "search": "Seed", "search_mode": "words",
+    }
+    page = (await call("GET", f"/entities/{seeded.entity_id}/themes", params={
+        "rating": ["1", "2"], "rating_scale": json.dumps({"type": "numeric", "min": 1, "max": 5}),
+        "period": ["2021-01-01T00:00:00", "2021-04-01T00:00:00"], "interval": "quarter", "q": "Seed",
+    })).json()
+    assert listing["counted_reviews"] == page["classified_reviews"]
+    assert listing["counted_reviews"] > 0
+    assert listing["counted_dates"] == [page["first_review_date"][:10], page["last_review_date"][:10]]
+    assert "2021-01-01" <= listing["counted_dates"][0] <= listing["counted_dates"][1] < "2021-07-01"
 
 
 def test_listed_summary_counts_ratings_highest_first_and_the_unrated():

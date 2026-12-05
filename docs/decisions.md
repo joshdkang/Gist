@@ -2136,3 +2136,37 @@ Mistakes:
   `recent_window`, which describes the `recent` counts, not the period filter.
 - Wording: case 5 says "about half" of the reviews mentioning "wait" were negative through 2017, when
   the years ranged from 38% to 60%.
+
+### Chat tools: a theme list says which reviews it counts; the eval checks quotes (2026-12-04)
+
+On `153149`, case 10 filtered `list_themes` to two quarters and wrote "In the 90 days to 2022-01-18, 35
+reviews were classified": the 35 covered 1 October 2021 to 18 January 2022. It took the result's
+`recent_window` ("the 90 days to 2022-01-18"), which applies only to each theme's `recent` count, for
+the scope of every count. Only `recent` used that window, and in a result filtered by the model's own
+choice it adds nothing: a model that wants recent reviews filters to recent periods. So the tool's
+result leaves `recent` out (the overview in the system prompt keeps it, as the page does), ranks
+themes by their count instead, and states what the counts cover as data: `counted_reviews` (was
+`classified_reviews`), `counted_dates` (the earliest and latest review date among them) and `filters`
+(only those applied: `rating`, `periods` with `interval`, `search` with `search_mode`). In case 10
+the count stays 35 and the span ends at 2022-01-18, a range to copy instead of a window to borrow. The
+dates come from the theme list endpoint, which now returns `first_review_date` and `last_review_date`
+of the reviews its filters select, in the query it already makes. A first version described the
+scope in a sentence (`reviews_counted`) and kept the window with a sentence explaining it
+(`recent_means`); both were imprecise, and it explained a field the result doesn't need. The prompt is unchanged (v10).
+
+The same run's case 14 attributed "constantly auto starts" to review 138396; it is from 137785, which
+the same tool call returned, so the citation check (was the review shown?) passed. A new check,
+`misquoted`, takes each quote in a sentence that cites reviews and looks for it in the cited reviews'
+text from this turn's results: word for word, apart from spacing, punctuation, capitals and
+square-bracketed edits ("run[s]"), with an ellipsis splitting it into parts. A citation right after
+a sentence ending in a quote ('"Too loud." [r:5]') belongs to that sentence, and a quote that fixes a
+review's run-together words ("nothingmore") passes. A quote that fails is listed as from another
+shown review (the wrong citation), "reworded" (60% or more of its words are in a cited review: a word
+added, dropped or corrected), or in no review shown. Sentences without citations aren't checked (they
+quote search words and theme names), nor citations of reviews from an earlier turn.
+
+Re-scoring the 19 saved reports flags eight quotes: case 14's wrong review, and seven rewordings, all
+real but small: "like cornbread" for "like it was made with cornbread" (twice), "designed for free"
+for "designed it for free", "a nice experience and good food" for "nice experience and good food",
+"at par" for "at a par", "constantly run[s]" (before brackets were allowed), and "in and out" for the
+review's "in an out", a corrected typo.

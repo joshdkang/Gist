@@ -131,7 +131,7 @@ def sentiments(counts: SentimentCounts) -> dict[str, int]:
 def theme_row(theme: ThemeSummary) -> dict[str, Any]:
     return {
         "id": theme.id, "name": theme.name, "reviews": theme.review_count, "share_pct": percent(theme.share),
-        "sentiment": sentiments(theme.sentiment), "recent": theme.recent_count,
+        "sentiment": sentiments(theme.sentiment),
     }
 
 
@@ -310,6 +310,20 @@ def search_args(q: str | None, mode: Mode) -> dict[str, Any]:
     return {"q": q.strip() if q and q.strip() else None, "search_mode": SearchMode(mode.value)}
 
 
+def applied_filters(given: ListThemesInput) -> dict[str, Any]:
+    """The filters a theme list was asked for, only those applied."""
+    filters: dict[str, Any] = {}
+    if given.rating:
+        filters["rating"] = given.rating
+    if given.period:
+        filters["periods"] = sorted(start.isoformat() for start in given.period)
+        filters["interval"] = given.interval.value if given.interval else None
+    if given.q and given.q.strip():
+        filters["search"] = given.q.strip()
+        filters["search_mode"] = given.search_mode.value
+    return filters
+
+
 async def run_list_themes(context: ToolContext, given: ListThemesInput) -> dict[str, Any]:
     listing = await list_themes(
         kind=ThemeKind.DISCOVERED, include_candidates=True, recent_days=90,
@@ -318,13 +332,23 @@ async def run_list_themes(context: ToolContext, given: ListThemesInput) -> dict[
         **search_args(given.q, given.search_mode),
         entity=context.entity, db=context.db, embedder=context.embedder,
     )
+    # The result states what its counts cover: how many reviews, the dates they span, and the filters.
+    # It leaves out the endpoint's recent counts (the last 90 days of the counted reviews), which a
+    # filter the model chose itself makes redundant: given a period filter, the model once took that
+    # window, then the only date in the result, for the span of every count. So themes are ranked by
+    # their count here, not by recent mentions as on the page.
+    def rows(themes: list[ThemeSummary]) -> list[dict[str, Any]]:
+        return [theme_row(theme) for theme in sorted(themes, key=lambda theme: -theme.review_count)]
+
     return {
-        "classified_reviews": listing.classified_reviews,
-        "recent_window": f"the {listing.recent_days} days to {day(listing.as_of)}",
+        "counted_reviews": listing.classified_reviews,
+        "counted_dates": [day(listing.first_review_date), day(listing.last_review_date)]
+        if listing.first_review_date else None,
+        "filters": applied_filters(given),
         "general_reviews": listing.general.review_count,
         "general_share_pct": percent(listing.general.share),
-        "themes": [theme_row(theme) for theme in listing.themes],
-        "emerging_topics": [theme_row(theme) for theme in listing.candidates or []],
+        "themes": rows(listing.themes),
+        "emerging_topics": rows(listing.candidates or []),
     }
 
 
@@ -557,7 +581,8 @@ TOOLS = [
         "list_themes", "Counting themes",
         "The themes and emerging topics with review counts, shares and sentiment, counted over only the "
         "reviews the filters select (ratings, periods, a search). The overview already has the unfiltered "
-        "counts; use this for a subset, such as the low-rated reviews or one year.",
+        "counts; use this for a subset, such as the low-rated reviews or one year. Says how many reviews it counted, "
+        "the dates they span and the filters applied; themes are ranked by count.",
         ListThemesInput, run_list_themes,
     ),
     Tool(
