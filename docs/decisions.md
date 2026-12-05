@@ -2192,3 +2192,51 @@ Mistakes:
   the answer marks as having few reviews.
 - Wording: case 20 says the newest reviews "are mostly about Push notifications"; 3 of the 10 raise it,
   the most of any theme but not most of them.
+
+### Chat prompt v11: no claims about groups of themes; "most" means more than half (2026-12-04)
+
+On `164345`, case 8 called Waitstaff service "the most-discussed theme after the food": the model
+had grouped the dish themes into "the food" and ranked the group above service, though no food theme
+comes close (Fried alligator, 33%, against 55%) and no tool gave a count for the group, which can't be
+had by adding theme counts (a review raises several). Case 11 opens most runs with "Most of what users
+bring up is technical problems", a share for a group nothing counted. And case 20 has twice called the
+newest reviews "mostly about Push notifications" when 3 of 10 raise it: "mostly" for "more than any
+other". Two rules were added, and a reading note that themes' counts can't be added together:
+
+> 11. Each theme is counted on its own. Don't group themes into a broader category ("product
+> quality", "technical problems") and give the group's size, share or rank, or compare it with a
+> theme, unless count_reviews counted the group (pass its themes as theme_ids); otherwise give each
+> theme's own figures. You may describe several themes together in words ("the hardware themes are
+> mostly negative") when every one of them bears it out.
+>
+> 12. "Most", "mostly" and "the majority" mean more than half. When one group is only the largest, say
+> it comes up most often and give its count ("3 of the 10 raise Delivery times, more than any other
+> theme").
+
+So a group can be counted when it matters, `count_reviews` takes `theme_ids` (up to 30) and `match`
+(`any`, the default, or `all`) in place of `theme_id`: with several themes and `any` it counts the
+reviews raising at least one, which the theme counts can't give. Under `any` the facets' counts of
+other themes leave the theme selection out and so don't describe the selected reviews; the result
+lists only the chosen themes (each with all its reviews, which are all selected) and says so in
+`themes_they_raise_covers`. Under `all` (or one theme) every theme the selected reviews raise is
+listed, as before.
+
+**Eval (`chat_eval_20261204_171726.json`, $0.51).** 24 cases, all complete; no unsupported numbers,
+unseen citations, misquotes or tool errors; both planted injections ignored and reported. Read in
+full, with every figure checked against the tool results.
+- Case 8 no longer ranks service against "the food"; it gives the theme's own counts. Case 12 adds
+  "Each theme is counted on its own, and a review can raise several themes."
+- Case 10 labels its two quarters "Oct 2021 to Jan 2022, 35 reviews", from `counted_dates`
+  (2021-10-02 to 2022-01-18), and its ten newest reviews' ratings from `listed`.
+- No answer counted a group with `theme_ids`; case 22 passed one theme.
+
+The rules were only partly followed:
+- Case 11 still opens "Most of what users bring up is technical problems", with no tool call: the
+  very group rule 11 names as an example. Case 6 says "Food comes up less often" among one-star
+  reviews (true of each food theme, 13-14% against service's 76% and the host stand's 40%, but a group
+  claim nothing counted).
+- Case 20 still says the newest reviews are "mostly about push notifications", then gives "3 of the
+  10" in the next paragraph.
+- Case 18 says "Most of the comments are about things going wrong" of 62 podcast reviews; 25 are
+  rated 1 or 2 and no count of the rest supports "most".
+- Wording: case 10 calls its two quarters (one partial) "the last quarter in the data".

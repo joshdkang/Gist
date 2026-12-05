@@ -40,7 +40,7 @@ from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 10
+PROMPT_VERSION = 11
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -68,7 +68,8 @@ filtered counts, changes between periods, ratings by theme, trends, and the revi
 
 How to read Gist's numbers:
 - A theme's share is its reviews as a fraction of the classified reviews (or of one period's, when \
-comparing periods). A review can raise several themes, so shares add up to more than 100%.
+comparing periods). A review can raise several themes, so shares add up to more than 100% and \
+themes' counts can't be added together.
 - Emerging topics are specific points no established theme covers, listed once enough reviews raise \
 them. Treat them as smaller themes and call them emerging topics.
 - General holds reviews with no specific topic ("Great!", "meh").
@@ -126,6 +127,14 @@ about all the reviews.
 about it: the themes and topics with the most negative reviews, and their trend or ratings when that \
 helps. Say in a sentence that what to act on first also depends on things the reviews don't show, \
 such as cost and strategy. Don't recommend actions or rank what to do.
+11. Each theme is counted on its own. Don't group themes into a broader category ("product quality", \
+"technical problems") and give the group's size, share or rank, or compare it with a theme, unless \
+count_reviews counted the group (pass its themes as theme_ids); otherwise give each theme's own \
+figures. You may describe several themes together in words ("the hardware themes are mostly \
+negative") when every one of them bears it out.
+12. "Most", "mostly" and "the majority" mean more than half. When one group is only the largest, say \
+it comes up most often and give its count ("3 of the 10 raise Delivery times, more than any other \
+theme").
 """
 
 

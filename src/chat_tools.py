@@ -47,6 +47,7 @@ REVIEW_CHARS = 600       # of each review's text in a result
 MAX_REVIEWS = 10         # per call of a review tool
 MAX_PERIODS_LISTED = 40  # the latest periods a changes or count result lists
 MAX_THEMES_COUNTED = 12  # the themes a count result lists, most reviews first
+MAX_THEMES_CHOSEN = 30   # the themes count_reviews can count as a group
 MIN_RANGE_REVIEWS = 20   # a period with fewer reviews is left out of a series' range, and named
 
 
@@ -193,6 +194,11 @@ class Interval(enum.StrEnum):
     YEAR = "year"
 
 
+class ThemeMatch(enum.StrEnum):
+    ANY = "any"
+    ALL = "all"
+
+
 class Mode(enum.StrEnum):
     WORDS = "words"
     MEANING = "meaning"
@@ -295,9 +301,19 @@ class CountReviewsInput(BaseModel):
         description="words (the default): reviews containing the search's words, an exact count; meaning: those, "
         "or reviews close to it in meaning, an approximate count",
     )
-    theme_id: int | None = Field(None, description="Only reviews that raise this theme")
+    theme_ids: list[int] = Field(
+        default_factory=list, max_length=MAX_THEMES_CHOSEN,
+        description="Only reviews that raise these themes. With several, `match` says whether a review must raise any "
+        "of them or all. Use it to count a group of themes (the reviews raising any of them): their own counts "
+        "overlap, since a review can raise several, so they can't be added",
+    )
+    match: ThemeMatch = Field(
+        ThemeMatch.ANY, description="With several theme_ids: any (the default), reviews raising at least one; all, "
+        "reviews raising every one",
+    )
     sentiment: list[Sentiment] = Field(
-        default_factory=list, description="With theme_id: only reviews with one of these sentiments for it"
+        default_factory=list,
+        description="With theme_ids: only reviews with one of these sentiments for a chosen theme",
     )
     rating: list[str] = RATING_FIELD
     period: list[date] = PERIOD_FIELD
@@ -472,9 +488,14 @@ def theme_filter(theme_id: int | None, sentiment: list[Sentiment]) -> list[str]:
     """The reviews endpoints' `theme` filter: 12, or 12:negative,mixed."""
     if sentiment and theme_id is None:
         raise ToolError("sentiment needs theme_id.")
-    if theme_id is None:
-        return []
-    return [f"{theme_id}:{','.join(sentiment)}" if sentiment else str(theme_id)]
+    return theme_filters([theme_id] if theme_id is not None else [], sentiment)
+
+
+def theme_filters(theme_ids: list[int], sentiment: list[Sentiment]) -> list[str]:
+    """The `theme` filter for several themes, each with the same sentiments."""
+    if sentiment and not theme_ids:
+        raise ToolError("sentiment needs theme_ids.")
+    return [f"{theme_id}:{','.join(sentiment)}" if sentiment else str(theme_id) for theme_id in dict.fromkeys(theme_ids)]
 
 
 async def searched(
@@ -494,9 +515,13 @@ async def searched(
 
 async def run_count_reviews(context: ToolContext, given: CountReviewsInput) -> dict[str, Any]:
     interval = TrendInterval(given.interval.value)
+    chosen_themes = list(dict.fromkeys(given.theme_ids))
+    # With `all`, the facets' theme counts are of the reviews selected, the theme filter included. With
+    # `any` they leave the theme selection out, so only the chosen themes' counts describe the selected
+    # reviews (each chosen theme's reviews are all among them); the others are left out below.
+    any_of_several = given.match == ThemeMatch.ANY and len(chosen_themes) > 1
     arguments = dict(
-        # With `all`, the theme counts are of the reviews selected, the theme filter included.
-        theme=theme_filter(given.theme_id, given.sentiment), match=Match.ALL, review=[],
+        theme=theme_filters(chosen_themes, given.sentiment), match=Match.ANY if any_of_several else Match.ALL, review=[],
         **rating_filter_args(context, given.rating), period=starts(given.period),
         interval=interval if given.period else None, period_interval=interval,
         entity=context.entity, db=context.db, embedder=context.embedder,
@@ -515,7 +540,10 @@ async def run_count_reviews(context: ToolContext, given: CountReviewsInput) -> d
         for period in every_period
         if not chosen or day(period.period_start) in chosen
     ]
-    raised = sorted((theme for theme in facets.themes if theme.count), key=lambda theme: -theme.count)
+    raised = sorted(
+        (theme for theme in facets.themes if theme.count and (not any_of_several or theme.id in chosen_themes)),
+        key=lambda theme: -theme.count,
+    )
     result: dict[str, Any] = {
         "reviews": facets.total,
         "share_pct_of_all_classified": percent(facets.total / classified) if classified else None,
@@ -526,9 +554,12 @@ async def run_count_reviews(context: ToolContext, given: CountReviewsInput) -> d
             "share_of_period_range": series_range([(row[0], row[1], row[2]) for row in rows[-MAX_PERIODS_LISTED:]]),
         },
         "themes_they_raise": [
-            {"id": theme.id, "name": theme.name, "reviews": theme.count} for theme in raised[:MAX_THEMES_COUNTED]
+            {"id": theme.id, "name": theme.name, "reviews": theme.count}
+            for theme in raised[:max(MAX_THEMES_COUNTED, len(chosen_themes))]
         ],
     }
+    if any_of_several:
+        result["themes_they_raise_covers"] = "the chosen themes only"
     # The rating counts leave out the rating filter, so with one they would describe other reviews.
     scale = next((scale for scale in facets.ratings.scales if scale.scale == context.rating_scale), None)
     if scale and not given.rating:
@@ -626,7 +657,9 @@ TOOLS = [
         "How many reviews match a search (a topic that isn't a theme, such as a feature's name) or other filters: "
         "the total and share, the count per period against all reviews (with the lowest and highest share), their "
         "average rating and distribution, and "
-        "the themes they raise. Use it for how many, how often and over time; search_reviews to read them.",
+        "the themes they raise. Use it for how many, how often and over time; search_reviews to read them. "
+        "With several theme_ids it counts a group of themes as one (how many reviews raise any of them), which "
+        "adding the themes' own counts can't do.",
         CountReviewsInput, run_count_reviews,
     ),
 ]

@@ -189,7 +189,7 @@ async def test_text_written_before_a_tool_call_is_discarded(call, db, seeded, ch
 async def test_count_reviews_counts_a_topic_over_time_with_its_ratings(call, seeded, chat_setup):
     client = chat_setup(ScriptedClient(
         [tool("count_reviews", q="Seed", interval="year"),
-         tool("count_reviews", theme_id=seeded.service.id, sentiment=["negative"]),
+         tool("count_reviews", theme_ids=[seeded.service.id], sentiment=["negative"]),
          tool("count_reviews", rating=["1"]),
          tool("count_reviews", q="Seed", search_mode="meaning"),
          tool("count_reviews", sentiment=["negative"])],
@@ -210,7 +210,32 @@ async def test_count_reviews_counts_a_topic_over_time_with_its_ratings(call, see
     assert one_star["reviews"] == 8 and "ratings" not in one_star
     assert sum(row[1] for row in one_star["over_time"]["rows"]) == 8
     assert "words only" in by_meaning["note"]        # no embedder in these tests
-    assert results[4]["is_error"] and "needs theme_id" in results[4]["content"]
+    assert results[4]["is_error"] and "needs theme_ids" in results[4]["content"]
+
+
+async def test_count_reviews_counts_a_group_of_themes_as_one(call, seeded, chat_setup):
+    group = [seeded.service.id, seeded.parking.id]
+    client = chat_setup(ScriptedClient(
+        [tool("count_reviews", theme_ids=group),
+         tool("count_reviews", theme_ids=group, match="all"),
+         tool("count_reviews", theme_ids=[seeded.service.id])],
+        [text("Done.")],
+    ))
+    await ask(call, seeded.entity_id)
+    either, both, service = [json.loads(result["content"]) for result in client.requests[1]["messages"][-1]["content"]]
+    facets = f"/entities/{seeded.entity_id}/reviews/facets"
+    union = (await call("GET", facets, params={"theme": [str(theme) for theme in group], "match": "any"})).json()
+    overlap = (await call("GET", facets, params={"theme": [str(theme) for theme in group], "match": "all"})).json()
+    # Service is reviews 0-29 and Parking (with Valet merged in) 20-34: 35 raise either, 10 both,
+    # fewer than the 30 + 15 their own counts add up to.
+    assert either["reviews"] == union["total"] == 35
+    assert both["reviews"] == overlap["total"] == 10
+    # Under any, only the chosen themes are listed, each with all its reviews; under all, every theme
+    # the selected reviews raise.
+    assert {theme["name"]: theme["reviews"] for theme in either["themes_they_raise"]} == {"Service": 30, "Parking": 15}
+    assert either["themes_they_raise_covers"] == "the chosen themes only"
+    assert "themes_they_raise_covers" not in both and "themes_they_raise_covers" not in service
+    assert service["reviews"] == 30
 
 
 async def test_a_question_says_what_is_on_screen(call, seeded, chat_setup):
