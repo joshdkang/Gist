@@ -539,6 +539,21 @@ def cited_pieces(answer: str) -> list[str]:
     return pieces
 
 
+def sentiment_counted_sets(value: object) -> list[tuple[int, dict[str, int]]]:
+    """Every list of a theme's reviews a tool counted by sentiment (theme_reviews' `listed`), as (how
+    many reviews, {sentiment: count})."""
+    found = []
+    if isinstance(value, dict):
+        if isinstance(value.get("listed"), int) and isinstance(value.get("by_sentiment"), dict):
+            found.append((value["listed"], value["by_sentiment"]))
+        for item in value.values():
+            found.extend(sentiment_counted_sets(item))
+    elif isinstance(value, list):
+        for item in value:
+            found.extend(sentiment_counted_sets(item))
+    return found
+
+
 def miscounted(answer: str, results: list[str]) -> list[str]:
     """Small counts the answer gets wrong. "N of the M", where M is a set of reviews a tool counted by
     theme and the line names one of its themes, must be one of those themes' counts (its total or a
@@ -547,11 +562,14 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
     (or reviews, people...) said something and cites reviews must cite at least that many, unless it
     gives examples ("such as")."""
     sets = []
+    sentiment_sets: list[tuple[int, dict[str, int]]] = []
     for result in results:
         try:
-            sets.extend(counted_sets(json.loads(result)))
+            parsed = json.loads(result)
         except ValueError:
             continue
+        sets.extend(counted_sets(parsed))
+        sentiment_sets.extend(sentiment_counted_sets(parsed))
     problems = []
     for line in re.sub(r"\[r:\d+\]", "", QUOTED.sub('""', answer)).splitlines():
         heading = re.match(r"\s*(?:[-*]\s+)?\*\*(.+?)\*\*", line)
@@ -576,6 +594,19 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
                     part in counts for named in candidates for counts in named.values()
                 ):
                     given = ", ".join(f"{name}: {max(counts)}" for name, counts in candidates[0].items())
+                    problems.append(f"{match[0]!r} ({given} of the {whole})")
+                # A theme's reviews counted by sentiment: "6 of the 8 are negative" must be by_sentiment's
+                # negative count (or, naming several, their sum).
+                named_sentiments = [word.lower() for word in re.findall(r"\b(positive|negative|mixed|neutral)\b", sentence, re.IGNORECASE)]
+                if not named_sentiments:
+                    continue
+                counted = [counts for total, counts in sentiment_sets if total == whole]
+                if counted and not any(
+                    part in {*(counts.get(name, 0) for name in named_sentiments),
+                             sum(counts.get(name, 0) for name in set(named_sentiments))}
+                    for counts in counted
+                ):
+                    given = ", ".join(f"{name}: {counted[0].get(name, 0)}" for name in dict.fromkeys(named_sentiments))
                     problems.append(f"{match[0]!r} ({given} of the {whole})")
     for piece in cited_pieces(QUOTED.sub('""', answer)):
         cited = set(re.findall(r"\[r:(\d+)\]", piece))

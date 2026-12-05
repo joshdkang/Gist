@@ -389,6 +389,34 @@ def test_listed_summary_counts_ratings_highest_first_and_the_unrated():
     assert listed_summary([]) == {"listed": 0, "dates": None, "by_rating": {}, "by_theme": {}}
 
 
+def test_theme_listed_summary_counts_the_sentiments_for_the_theme():
+    from types import SimpleNamespace
+    from chat_tools import theme_listed_summary
+
+    def review(rating, day_of_month, sentiment):
+        return SimpleNamespace(rating=rating, review_date=datetime(2022, 1, day_of_month, tzinfo=UTC), sentiment=sentiment)
+
+    summary = theme_listed_summary([
+        review(1, 3, "negative"), review(1, 9, "negative"), review(2, 4, "positive"),
+        review(None, 7, "negative"), review(1, 5, "mixed"), review(1, 6, None),
+    ])
+    assert summary == {
+        "listed": 6, "dates": ["2022-01-03", "2022-01-09"],
+        "by_rating": {"2": 1, "1": 4}, "unrated": 1,
+        "by_sentiment": {"positive": 1, "negative": 3, "mixed": 1, "unknown": 1},
+    }
+
+
+async def test_theme_reviews_counts_what_it_returns(call, seeded, chat_setup):
+    client = chat_setup(ScriptedClient([tool("theme_reviews", theme_id=seeded.service.id, limit=6)], [text("Done.")]))
+    await ask(call, seeded.entity_id)
+    result = json.loads(client.requests[1]["messages"][-1]["content"][0]["content"])
+    sentiments = [review["sentiment"] for review in result["reviews"]]
+    assert result["listed"]["listed"] == len(result["reviews"]) == 6
+    assert sum(result["listed"]["by_sentiment"].values()) == 6
+    assert all(result["listed"]["by_sentiment"][sentiment] == sentiments.count(sentiment) for sentiment in set(sentiments))
+
+
 async def test_a_refusal_is_saved_as_failed_and_cannot_be_rated(call, db, seeded, chat_setup):
     chat_setup(ScriptedClient(([text("")], "refusal")))
     events = events_of(await ask(call, seeded.entity_id))

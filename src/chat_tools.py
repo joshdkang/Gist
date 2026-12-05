@@ -144,13 +144,9 @@ def review_text(title: str | None, text: str) -> str:
 SENTIMENT_ORDER = ("positive", "negative", "mixed", "neutral")
 
 
-def listed_summary(reviews: list[Any]) -> dict[str, Any]:
-    """What a list of reviews holds, counted in code so the model copies it instead of counting down
-    the list (it miscounted the ratings of the newest ten by hand in three eval runs in a row): how
-    many, the dates they span, how many have each rating, highest first, and how many raise each theme
-    with each sentiment, the most raised theme first (it miscounted the newest ten's negative price
-    reviews by hand on prompt v10). Every theme is counted, not only those several reviews raise, so the
-    model never counts the list itself."""
+def listed_basics(reviews: list[Any]) -> dict[str, Any]:
+    """How many reviews a list holds, the dates they span, and how many have each rating, highest
+    first (and how many have none)."""
     dates = sorted(day(review.review_date) for review in reviews if review.review_date)
     by_rating: dict[str, int] = {}
     for review in sorted((review for review in reviews if review.rating is not None), key=lambda r: -r.rating):
@@ -163,6 +159,31 @@ def listed_summary(reviews: list[Any]) -> dict[str, Any]:
     }
     if unrated := sum(review.rating is None for review in reviews):
         summary["unrated"] = unrated
+    return summary
+
+
+def theme_listed_summary(reviews: list[Any]) -> dict[str, Any]:
+    """What a theme's reviews hold, as listed_summary counts a search's, with how many have each
+    sentiment for the theme in place of the themes they raise (it miscounted eight of a theme's
+    reviews as six negative of the eight, not seven, on prompt v16)."""
+    summary = listed_basics(reviews)
+    by_sentiment: dict[str, int] = {}
+    for review in reviews:
+        sentiment = str(getattr(review.sentiment, "value", review.sentiment) or "unknown")
+        by_sentiment[sentiment] = by_sentiment.get(sentiment, 0) + 1
+    order = {name: index for index, name in enumerate(SENTIMENT_ORDER)}
+    summary["by_sentiment"] = dict(sorted(by_sentiment.items(), key=lambda item: order.get(item[0], len(order))))
+    return summary
+
+
+def listed_summary(reviews: list[Any]) -> dict[str, Any]:
+    """What a list of reviews holds, counted in code so the model copies it instead of counting down
+    the list (it miscounted the ratings of the newest ten by hand in three eval runs in a row): how
+    many, the dates they span, how many have each rating, highest first, and how many raise each theme
+    with each sentiment, the most raised theme first (it miscounted the newest ten's negative price
+    reviews by hand on prompt v10). Every theme is counted, not only those several reviews raise, so the
+    model never counts the list itself."""
+    summary = listed_basics(reviews)
     by_theme: dict[str, dict[str, int]] = {}
     for review in reviews:
         for tag in review.themes:
@@ -480,6 +501,7 @@ async def run_theme_reviews(context: ToolContext, given: ThemeReviewsInput) -> d
     )
     context.shown.update(review.id for review in reviews)
     return {
+        "listed": theme_listed_summary(reviews),
         "reviews": [
             {"id": review.id, "rating": review.rating, "date": day(review.review_date),
              "sentiment": review.sentiment, "text": review_text(review.title, review.text)}
@@ -650,7 +672,8 @@ TOOLS = [
     Tool(
         "theme_reviews", "Reading reviews",
         "The reviews that raise one theme, most typical first, optionally one sentiment, ratings, periods or a search. "
-        "Use these to say what reviewers say about it, and cite them.",
+        "Use these to say what reviewers say about it, and cite them. `listed` counts the reviews returned: how many, "
+        "the dates they span, how many have each rating, and how many have each sentiment for the theme (by_sentiment).",
         ThemeReviewsInput, run_theme_reviews,
     ),
     Tool(

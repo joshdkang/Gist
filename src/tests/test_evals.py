@@ -479,3 +479,19 @@ def test_unsupported_majorities_flags_uncounted_most_and_wrong_leans():
         "atmosphere and noise said to lean negative (1224 positive, 176 negative)",
     ]
     assert unsupported_majorities(lean, [overview, listed]) == []
+
+
+def test_miscounted_checks_a_theme_s_reviews_by_sentiment():
+    import json
+
+    from chat_questions import miscounted
+
+    read = json.dumps({"listed": {"listed": 8, "by_sentiment": {"positive": 1, "negative": 7}}, "reviews": []})
+    assert miscounted("Six of the 8 are explicitly negative about it.", [read]) == [
+        "'Six of the 8' (negative: 7 of the 8)",
+    ]
+    assert miscounted("7 of the 8 are negative, and 1 of the 8 is positive.", [read]) == []
+    assert miscounted("8 of the 8 are negative or positive.", [read]) == []
+    # A sentence naming no sentiment isn't checked against these counts.
+    assert miscounted("I read 6 of the 8 closely.", [read]) == []
+

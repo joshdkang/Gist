@@ -2552,5 +2552,17 @@ negative." was flagged, the part two sentences after the claim; "N ... . Of thos
 the two sentences after. Letting any count that far on count instead lost group claims again ("Most of
 what users bring up is playback and reliability problems"), so only that form reaches. Re-scored, the
 saved reports lose 11 flags, all claims counted that way, and keep the group claims.
+
+### Chat tools: theme_reviews counts what it returns (2026-12-04)
+
+On v16 case 22 said "Six of the 8 are explicitly negative" about Waitstaff service when the eight
+reviews theme_reviews returned were seven negative and one positive. search_reviews already counts its
+list in code (`listed`), and the model copies those counts; theme_reviews didn't, so the model counted
+by hand. It now returns `listed` too: how many reviews, the dates they span, how many have each rating
+(and how many none), and how many have each sentiment for the theme (`by_sentiment`, positive, negative,
+mixed, neutral, then a code fallback's null as unknown). The tool's description says so. The small
+counts check reads it: "N of the M" with M a theme list's size and a sentiment named in the sentence
+must be that sentiment's count, or with several named, one of theirs or their sum. Saved reports have
+no such counts, so re-scoring them changes nothing; the next eval is its first test.
 - Case 20 quotes "a facelift" where the review says "an facelift": the model corrected the reviewer's
   typo, which the quote check counts as a mismatch.
