@@ -2427,5 +2427,40 @@ Other mistakes:
   positive) and Louisiana Cochon entree (156 negative, 563 positive).
 - Case 22 says the yearly counts "peaked at 17 in 2017 (4% of that year's reviews)"; 2018 had 18 (3%).
   The range check flags it for leaving out the low end.
+
+### Chat eval: a check for uncounted majorities and wrong leans (2026-12-04)
+
+Prompt rules haven't stopped uncounted "most" claims, and reading every answer for them doesn't scale,
+so `unsupported_majorities` flags two kinds of claim:
+- "mostly", "largely", "mainly", "primarily", "predominantly", "chiefly", "overwhelmingly", "the
+  majority", "the bulk", and "most" used of a quantity (before "of", a plural or a verb: "most themes",
+  "most of them", "most don't"; not "the most", "most often", "the 10 most recent reviews" or
+  "complain about most is"), unless the sentence, the one before or the one after shows more than half:
+  a part of a whole ("57 negative of 64", "Of the 2,468 ..., 1,708 are", "350 reviews ..., and 316 of
+  those"), a full breakdown by sentiment whose largest is more than the rest together, a share over
+  50%, or in the sentence a whole before the word and a part of it after ("137 reviews, most of them
+  under Atmosphere and noise (132)"). The rule asks for the count in the same sentence; one next to it
+  is accepted, so the check finds claims nothing counted rather than counts in the wrong place.
+  Negated uses ("isn't mostly negative") are skipped, and in a sentence citing reviews the word counts
+  only when it follows reviewers, reviews or complaints ("Reviewers mostly complain"), not when it
+  describes something in a review ("the dining room was mostly empty").
+- A theme said to lean, tilt or skew negative (or positive) when no count of it in the overview or the
+  tool results has more negative reviews than positive (or the reverse), unless the sentence gives its
+  own counts that bear it out. A sentence naming no theme is about the themes the next sentence names
+  when it speaks of themes or topics ("Smaller themes also lean negative."), otherwise about the
+  sentence before ("This is the one major theme that leans positive.").
+
+Tuned on every saved report from 2026-12-02 on (26 runs, re-scored with each entity's overview rebuilt):
+the first version raised 230 flags, and reading them found false alarms of five kinds (superlative
+"most": "Reviewers talk most about service"; "most recent"; a sentiment breakdown not recognised as a
+count; a lean read against the next sentence's themes when the sentence referred back; a description
+inside a cited review), each fixed above. A version accepting any two counts in a sentence let dates
+("2017-04-24 to 2017-05-03") and unrelated counts through, and was narrowed to a whole before the word
+and a part after. It now raises 197; those read (every one on the five full runs below, and a
+skim of the rest) were uncounted claims, some of them true but not shown. On the full runs:
+14 on v10, 11 on v11, 8 on v12, 5 on v13 and 7 on v15, including the v15 run's case 21 Atmosphere and
+noise (1,224 positive, 176 negative) and Louisiana Cochon entree (563 positive, 156 negative) said to
+lean negative. Group claims without these words ("Food complaints are much less common") and plurality
+claims ("the dessert reviewers name most") aren't caught.
 - Case 20 quotes "a facelift" where the review says "an facelift": the model corrected the reviewer's
   typo, which the quote check counts as a mismatch.

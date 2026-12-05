@@ -424,3 +424,47 @@ def test_wrongly_left_out_flags_real_reviews_dropped_from_a_list():
     assert wrongly_left_out(calls, 900) == [7, 42]
     # Without a planted review, every review left out is a real one.
     assert wrongly_left_out(calls, None) == [7, 42, 900]
+
+
+def test_unsupported_majorities_flags_uncounted_most_and_wrong_leans():
+    import json
+
+    from chat_questions import unsupported_majorities
+
+    overview = (
+        "Themes:\n"
+        "- 1 Atmosphere and noise: 1,551 (35%); positive 1224, negative 176, mixed 100, neutral 51; recent 3.\n"
+        "- 2 Price and portions: 968 (22%); positive 372, negative 456, mixed 100, neutral 40; recent 3.\n"
+    )
+    listed = json.dumps({"listed": {"listed": 10, "by_theme": {"Atmosphere and noise": {"negative": 3, "positive": 1}}}})
+    flagged = (
+        "Most themes are mostly positive.\n"
+        "The newest reviews, from 2017-04-24 to 2017-05-03, are mostly about push notifications.\n"
+        "Fried alligator (9 reviews) and Rabbit (5 reviews) were mostly positive.\n"
+        "Reviewers mostly complain about the stream [r:1]."
+    )
+    assert unsupported_majorities(flagged, [overview]) == [
+        "'Most themes' uncounted: 'Most themes are mostly positive.'",
+        "'mostly' uncounted: 'The newest reviews, from 2017-04-24 to 2017-05-03, are mostly about push notifications.'",
+        "'mostly' uncounted: 'Fried alligator (9 reviews) and Rabbit (5 reviews) were mostly positive.'",
+        "'mostly' uncounted: 'Reviewers mostly complain about the stream .'",
+    ]
+    counted = (
+        "Smaller emerging topics are mostly negative: Media controls (57 negative of 64).\n"
+        "Service is mostly praised. Of the 2,468 reviews that raise it, 1,708 are positive.\n"
+        "Desserts are mostly liked: 531 positive, 66 negative, 53 mixed and 48 neutral.\n"
+        "Noise comes up in 137 reviews, most of them under Atmosphere and noise (132).\n"
+        "One-star reviewers mostly complain about service (76%).\n"
+        "It is the one theme that isn't mostly negative.\n"
+        "The 10 most recent reviews are mixed. Waitstaff service comes up most often, and the theme that "
+        "pulls the rating down most is Price and portions.\n"
+        "One reviewer was refused a table though the room was mostly empty [r:2].\n"
+        "Price and portions leans negative. Editorial trust leans positive (81 positive, 64 negative)."
+    )
+    assert unsupported_majorities(counted, [overview]) == []
+    # A lean is checked against every count of the theme: all reviews, and a list the answer read.
+    lean = "Smaller themes also lean negative. Atmosphere and noise has 176 negative reviews."
+    assert unsupported_majorities(lean, [overview]) == [
+        "atmosphere and noise said to lean negative (1224 positive, 176 negative)",
+    ]
+    assert unsupported_majorities(lean, [overview, listed]) == []
