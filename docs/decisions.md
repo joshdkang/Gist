@@ -2474,13 +2474,15 @@ raised 4 flags (7 when the first v15 run was re-scored), each read:
 - Case 23 "Reviewers mostly like the desserts" is true (531 of 698), but the breakdown is two sentences
   on, out of the check's reach; "the dish they name most" and "The cake also draws most of the
   criticism I read" are uncounted, and the second is wrong: two of the five negative reviews it read are
-  about the cake.
+  about the cake, the largest group but not most, and the answer leaves out the fifth (53839).
 Last run's case 3 ("mostly about service, cost and waiting, not the food") and case 21 (two themes said
 to lean negative) didn't recur: case 21 now says Atmosphere and noise and Louisiana Cochon entree have
 176 and 156 negative reviews and "Their average ratings are not meaningfully lower". Not flagged:
 - Case 19 says Skipping and mid-story playback's reviews were "More than 94% ... negative each year";
   2014 and 2017 are 94%, and 2017's exact share is 15 of 16 (93.75%).
-- Case 20 ends "Many reviewers like the app but are annoyed by the notifications", from one review.
+- Case 20 ends "Many reviewers like the app but are annoyed by the notifications", uncited and with
+  "many" uncounted; all 4 of the newest that raise Push notifications do praise the app ("Works okay",
+  "Excellent app", "Fine and useful", "Good app"), so it is true of 4 of the 10.
 - Case 12 opens "The biggest complaints are playback and stability problems", a group claim without the
   words the check looks for; case 6 says one-star reviewers complain about "service, not food" and
   lists Atmosphere and noise among the food themes.
