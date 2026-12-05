@@ -315,6 +315,11 @@ def test_misread_years_flags_figures_the_yearly_series_contradicts():
         "'2013-2015:** It eased from 26% to 25% to 19%' (negative_share_of_its_reviews 2015: 25%)",
     ]
     assert misread_years("It went from 26% to 25% to 1% from 2013 to 2020.", [trend]) == []
+    # "Rose to" a band is a band over the span, not a change; 2012's 18% is outside it.
+    assert misread_years("It rose to 25–26% from 2013 to 2015.", [trend]) == []
+    assert misread_years("It rose to 18–25% from 2012 to 2015, then fell.", [trend]) == [
+        "'18–25% from 2012 to 2015' (negative_share_of_its_reviews 2013: 26%)",
+    ]
     # A comparison of two years gives each theme's two shares.
     changes = json.dumps({
         "interval": "year", "period": "2017-01-01", "compared_with": "2016-01-01",
@@ -360,10 +365,14 @@ def test_misquoted_flags_quotes_their_cited_reviews_dont_contain():
     wrong = (
         'A fourth says it "constantly auto starts" [r:1].\n'
         '- One found it "like cornbread" [r:3]. One said "the staff were lovely" [r:3].\n'
-        'A review cited in an earlier turn says "anything at all" [r:99].'
+        'A review cited in an earlier turn says "anything at all" [r:99].\n'
+        '[r:2] says "battery power is tied up". [r:1] makes the same complaint.'
     )
     assert misquoted(wrong, [reviews]) == [
         "'constantly auto starts' cited to r:1: from r:2",
         "'like cornbread' cited to r:3: reworded",
         "'the staff were lovely' cited to r:3: in no review shown",
+        "'battery power is tied up' cited to r:2: in no review shown",
     ]
+    # A citation that is its sentence's subject stays with its quote.
+    assert misquoted('[r:2] says "constantly auto starts". [r:1] makes the same complaint.', [reviews]) == []

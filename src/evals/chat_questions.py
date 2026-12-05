@@ -336,7 +336,12 @@ def year_figures(sentence: str) -> list[tuple[str, list[str], float, float, bool
         span_start, span_end = offset + span.start(), offset + span.end()
         hedged = bool(HEDGE.search(sentence[max(0, match.start() - 12):match.start()]))
         slack = 2 if hedged else 0
-        change = bool(CHANGE_VERB.search(sentence[max(0, match.start() - 30):match.start()]))
+        # A change is "rose from 11% to 19%"; "rose to 30-36%" is a band reached, not a change.
+        change = bool(
+            CHANGE_VERB.search(sentence[max(0, match.start() - 30):match.start()])
+            and re.search(r"\bfrom\s*$", sentence[:match.start()])
+            and re.search(r"\bto\b", match[0])
+        )
         words = sentence[min(match.start(), span_start):max(end, span_end)].strip()
         if len(values) > 2:
             if len(values) == last - first + 1:
@@ -441,7 +446,9 @@ def misquoted(answer: str, results: list[str]) -> list[str]:
     # to the one before.
     pieces: list[str] = []
     for piece in re.split(r"(?<=[.!?])\s+|(?<=[.!?][\"”])\s+|\n+", answer):
-        leading = re.match(r"(?:\s*\[r:\d+\])+[.,;]?", piece)
+        # Only when a new sentence (or nothing) follows: in "[r:5] says ..." the citation is the
+        # sentence's own subject.
+        leading = re.match(r"(?:\s*\[r:\d+\])+[.,;]?(?=\s*(?:$|[A-Z\"“*-]))", piece)
         if leading and pieces:
             pieces[-1] += leading[0]
             piece = piece[leading.end():]

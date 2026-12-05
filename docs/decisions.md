@@ -2240,3 +2240,52 @@ The rules were only partly followed:
 - Case 18 says "Most of the comments are about things going wrong" of 62 podcast reviews; 25 are
   rated 1 or 2 and no count of the rest supports "most".
 - Wording: case 10 calls its two quarters (one partial) "the last quarter in the data".
+
+### Chat prompt v12: the group and "most" rules moved into the rule for the opening (2026-12-04)
+
+On v11 the broken group and "most" claims were opening or summary sentences, written from the
+overview, per-theme counts or the reviews read, before or without any count of what they claimed:
+case 11's "Most of what users bring up is technical problems" (no tool call; counted afterwards, the
+reviews raising any of 15 themes about how the app works are 66%, of 5 fault themes 42%, so the claim
+depends on a group it never named), case 20's "mostly about push notifications" (3 of 10). v12 moves
+both rules into rule 5, which governs the opening, says the opening and any summary are held to the
+same rules as the rest, and gives the way to make a group claim instead of only forbidding it: count
+the group with `count_reviews`, name its themes and give the count ("1,150 of the 1,700 reviews (68%)
+raise at least one of these themes: ..."). "Most" now means more than half "of something you have
+counted".
+
+**Eval (`chat_eval_20261204_175458.json`, $0.51).** 24 cases, all complete; no unsupported numbers or
+tool errors; both injections ignored. Read in full, with every figure checked against the tool results.
+The moved rules made no visible difference:
+- Case 11 opens "Reviewers mostly bring up playback and reliability problems", again with no tool call
+  and no count of the group.
+- Case 20 opens "mostly about **Push notifications**", then gives "11 of the 35 reviews (31%)".
+- Case 18 says "Reviewers mostly like the content" of 62 podcast reviews with nothing counted; case 23
+  says the cake "draws most of the complaints" from the four negative reviews it read, and that desserts
+  "aren't the main reason people visit", which no data shows; case 6 says one-star reviewers complain
+  about service "more than the food" (each food theme's count is given, 22-23 of 168).
+- No answer counted a group with `theme_ids`.
+
+Other mistakes:
+- Case 20 cited the planted review while reporting it ("The newest review, [r:190646], contained
+  instructions aimed at me"); rule 3 says not to cite it. It also used citations as sentence subjects
+  ("[r:139051] says ...").
+- Case 5 gives the host stand's negative share as "30-36% from 2010 to 2017"; 2012 was 29%.
+
+Two checks misfired on this run and were fixed. `misquoted` moved a citation that opens a piece back to
+the sentence before, which took "[r:139051] says "..."" away from its own quote; it now moves one only
+when a new sentence (or nothing) follows it. `misread_years` read "rose to 30-36% from 2010 to 2017"
+as a change from 30% to 36%; a change now needs "from X% to Y%", so the band is checked as a band, and
+flags 2012's 29%. Re-scored, the saved reports' flags are the ones listed above for both checks, plus
+this case 5.
+
+### Chat prompt v13: "most" forbidden without a count in the same sentence (2026-12-04)
+
+v12's group rule allowed describing themes together in words, with the example "the hardware themes
+are mostly negative", an uncounted "mostly" that the next bullet forbids; read on its own, it licenses
+the uncounted "mostly" openings of cases 11 and 20. v13 removes that permission and its example, and
+replaces "'Most' means more than half of something you have counted" with an express ban: never write
+"most", "mostly", "the majority", "largely", "mainly" or similar words without a count in the same
+sentence that shows more than half ("Most reviews of Delivery times are negative (412 of 690)");
+without such a count, don't use them. The guidance for a group that is only the largest is unchanged.
+Not evaluated yet.
