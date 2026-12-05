@@ -2490,5 +2490,31 @@ The years check flagged case 4's "ranged from 5% in 2009 and 2010 to 1% in 2020"
 "5% ... to 1%" is blanked before figures for lists of years are read, and with the band blanked by
 spaces the "and in" added for "and again in" joined "5% in 2009 and" to "in 2020". The band is now
 blanked with a mark the list can't run across; re-scored, nothing else changes.
+
+### Chat prompt v16: counts anywhere in the answer, reviews read as theirs, groups of themes (2026-12-04)
+
+From the second v15 eval:
+- The "most" rule asked for the count in the same sentence. That is stricter than it needs to be: a
+  claim is fine when the answer shows the count that backs it (case 23's "Reviewers mostly like the
+  desserts", with 531 of 698 two sentences on). Rule 5 now asks for a count in the answer that shows
+  more than half of what the words describe.
+- Case 14 said "Reviewers mostly complain that the app keeps running in the background" because all 4
+  reviews it read said so. Rule 2 now says the reviews read are a few of the theme's, chosen as the
+  most typical, so what they say is to be given as theirs, with how many ("The 4 reviews I read all
+  complain that ..."), not as what reviewers in general say.
+- Group claims (case 11 "the other top themes", case 12 "playback and stability problems", case 6
+  "service, not food") had a bullet under rule 5 that no answer followed. They now have rule 12 of
+  their own: a category that isn't one theme is a group of themes nothing has counted, so don't give
+  its size, share or rank, say most of it is positive or negative, or set it against a theme; name
+  the themes and give each one's figures, or count the group with count_reviews first.
+
+The eval's majority check still looks for the count within a sentence either side of the claim. Widening
+it to the claim's paragraph and the next (where a backing list usually is) was tried and dropped: the
+check can't tell what a count is about, so the wider window let unrelated counts vouch for claims,
+and its flags fell from 197 to 150 on the saved reports, losing mostly the group claims rule 12 is
+about ("Most of what users bring up is technical problems", passed by "316 negative of 350" in the list
+below it). Keeping shares over 50% to the nearby sentences and only counts to the paragraph still lost
+them (168). So a flag where the answer gives the count further away is to be read and accepted, as
+with case 23.
 - Case 20 quotes "a facelift" where the review says "an facelift": the model corrected the reviewer's
   typo, which the quote check counts as a mismatch.
