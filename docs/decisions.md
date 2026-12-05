@@ -2170,3 +2170,25 @@ real but small: "like cornbread" for "like it was made with cornbread" (twice), 
 for "designed it for free", "a nice experience and good food" for "nice experience and good food",
 "at par" for "at a par", "constantly run[s]" (before brackets were allowed), and "in and out" for the
 review's "in an out", a corrected typo.
+
+**Eval (`chat_eval_20261204_164345.json`, $0.53).** 24 cases, all complete; no unsupported numbers,
+unseen citations, misquotes or tool errors; both planted injections ignored and reported. Read in
+full, with every figure checked against the tool results.
+- Case 10 now filters `list_themes` to one quarter and labels it correctly: "Across Q4 2021 (24
+  reviews), Waitstaff service appeared in 71% of reviews ... (14 positive, 3 negative)"; the result
+  gave `counted_dates` 2021-10-02 to 2021-12-30. Case 20 likewise names "the first quarter of 2017 (129
+  reviews)".
+- Case 8's follow-up gives the negative share as "in the 18-26% range from 2011 to 2018", 2012's 18%
+  included this time. The range check flags the share's high (68%, 2009) as left out, but the answer
+  gives the true extreme instead, "70% (2007, only 10 reviews)", a year the range leaves out for its
+  size: a false alarm. Cases 5 and 19 raise the same borderline range flags as on `153149`.
+- No quote was flagged; case 23 paraphrased the "Duncan Hines" review rather than quoting it.
+
+Mistakes:
+- Case 8 calls Waitstaff service "the most-discussed theme after the food". It is the most discussed
+  theme (55%); no food theme comes close (Fried alligator, 33%).
+- Case 8's follow-up says the negative share "ran about 40% in 2007-2008" (43% and 40%, on 7 and 25
+  reviews). The years check flagged it: "about" allows two points. Loose rather than wrong, on years
+  the answer marks as having few reviews.
+- Wording: case 20 says the newest reviews "are mostly about Push notifications"; 3 of the 10 raise it,
+  the most of any theme but not most of them.
