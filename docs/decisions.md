@@ -2314,5 +2314,19 @@ Other mistakes:
   2015 was 25%. The years check didn't read "again in"; a list of years now goes on through "and
   again in", "and also in" and "and in", and re-scored, this is the only flag the change adds to the
   day's saved reports.
+
+**Second run of the affected cases (`chat_eval_20261204_200027.json`, cases 6, 11, 14, 18, 20 and 23,
+$0.18).** No automatic flags. Cases 6, 11 and 14 keep to the rule: the largest theme "comes up more
+often than any other theme" with its count, and case 14 now counts the battery theme with
+`count_reviews` and describes the reviews it read without "mostly". Still broken:
+- Case 20 again opens "mostly about push notifications and live-stream playback problems" (five runs
+  out of five); the two themes are raised by 5 of the 10 newest reviews, one of them the planted review.
+- Case 18 ends "Reviewers often like the content itself, but the playback and queue problems pull their
+  ratings down": nothing counted shows reviewers liking the content (the 10 reviews listed raise no
+  theme positively except General), and the second half is a cause the data can't show.
+- Case 23 writes "So reviewers mostly like them, and the count shows it: 531 of 698", following the
+  rule's wording rather than writing a sentence for the reader, and says "Two reviewers said the cake
+  tasted grainy, like cornbread [r:56702]" when only that one review says so. It now limits the cake
+  claim to "the ones I read".
 - Case 20 quotes "a facelift" where the review says "an facelift": the model corrected the reviewer's
   typo, which the quote check counts as a mismatch.
