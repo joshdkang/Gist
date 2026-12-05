@@ -558,6 +558,9 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
             context = f"{heading[1] if heading else ''} {sentence}".lower()
             for match in PART_OF.finditer(sentence):
                 part, whole = count_value(match["part"]), count_value(match["whole"])
+                # Every set of that size naming the sentence's themes; the count must fit one of them
+                # (a list made again without a review is the same size as the first).
+                candidates = []
                 for total, themes in sets:
                     if total != whole:
                         continue
@@ -566,10 +569,13 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
                         name: counts for name, counts in themes.items()
                         if name.lower() in context and whole not in counts
                     }
-                    if named and not any(part in counts for counts in named.values()):
-                        given = ", ".join(f"{name}: {max(counts)}" for name, counts in named.items())
-                        problems.append(f"{match[0]!r} ({given} of the {total})")
-                        break
+                    if named:
+                        candidates.append(named)
+                if candidates and not any(
+                    part in counts for named in candidates for counts in named.values()
+                ):
+                    given = ", ".join(f"{name}: {max(counts)}" for name, counts in candidates[0].items())
+                    problems.append(f"{match[0]!r} ({given} of the {whole})")
     for piece in cited_pieces(QUOTED.sub('""', answer)):
         cited = set(re.findall(r"\[r:(\d+)\]", piece))
         if not cited or EXAMPLES_ONLY.search(piece):

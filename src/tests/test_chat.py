@@ -238,6 +238,23 @@ async def test_count_reviews_counts_a_group_of_themes_as_one(call, seeded, chat_
     assert service["reviews"] == 30
 
 
+async def test_search_reviews_leaves_reviews_out_of_the_list_and_its_counts(call, seeded, chat_setup):
+    client = chat_setup(ScriptedClient([tool("search_reviews", limit=5)], [text("Done.")]))
+    await ask(call, seeded.entity_id)
+    first = json.loads(client.requests[1]["messages"][-1]["content"][0]["content"])
+    newest = [review["id"] for review in first["reviews"]]
+    client.responses = [[tool("search_reviews", limit=5, leave_out=newest[:2])], [text("Done.")]]
+    await ask(call, seeded.entity_id)
+    second = json.loads(client.requests[3]["messages"][-1]["content"][0]["content"])
+    ids = [review["id"] for review in second["reviews"]]
+    # The list is filled up to its limit with the next reviews, and counts only those it holds.
+    assert len(ids) == 5 and ids[:3] == newest[2:]
+    assert not set(ids) & set(newest[:2])
+    assert second["listed"]["listed"] == 5
+    assert second["left_out"] == sorted(newest[:2])
+    assert "left_out" not in first
+
+
 async def test_a_question_says_what_is_on_screen(call, seeded, chat_setup):
     client = chat_setup(ScriptedClient([text("Ok.")], [text("Ok.")], [text("Ok.")]))
     scale = {"type": "numeric", "min": 1, "max": 5}
