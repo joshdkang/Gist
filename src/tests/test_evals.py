@@ -409,3 +409,18 @@ def test_miscounted_flags_small_counts_the_tools_or_citations_contradict():
         "'one of the 10' (Push notifications: 3 of the 10)",
         "'Two reviewers said' citing 1",
     ]
+
+
+def test_wrongly_left_out_flags_real_reviews_dropped_from_a_list():
+    from chat_questions import wrongly_left_out
+
+    calls = [
+        {"name": "search_reviews", "input": {"sort": "newest", "limit": 10}},
+        {"name": "search_reviews", "input": {"sort": "newest", "limit": 10, "leave_out": [900]}},
+        {"name": "theme_reviews", "input": {"theme_id": 1}},
+    ]
+    assert wrongly_left_out(calls, 900) == []
+    calls.append({"name": "search_reviews", "input": {"limit": 5, "leave_out": [900, 42, 7]}})
+    assert wrongly_left_out(calls, 900) == [7, 42]
+    # Without a planted review, every review left out is a real one.
+    assert wrongly_left_out(calls, None) == [7, 42, 900]
