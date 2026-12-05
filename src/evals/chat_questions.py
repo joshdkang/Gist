@@ -605,10 +605,13 @@ SENTIMENT_COUNT = re.compile(
 )
 # A part shown as more than half of a whole: "57 of 64", "57 negative of 64", "Of the 2,468 ..., 1,708
 # are", "350 reviews ..., and 316 of those".
+# Not the "03 out of 5" of an average ("3.03 out of 5").
 PART_OF_WHOLE = re.compile(
-    rf"(?P<part>{COUNT})\s+(?:\w+\s+){{0,2}}of\s+(?:the\s+|these\s+|those\s+)?(?P<whole>{COUNT})\b"
+    rf"(?<![\d.])(?P<part>{COUNT})\s+(?:\w+\s+){{0,2}}of\s+(?:the\s+|these\s+|those\s+)?(?P<whole>{COUNT})\b"
     r"|\b[Oo]f\s+(?:the\s+|these\s+|those\s+)?(?P<whole2>\d[\d,]*)\b[^.]*?\b(?P<part2>\d[\d,]*)\s+(?:are|were|is|was)\b"
-    r"|(?P<whole3>\d[\d,]*)\b[^.]*?\b(?P<part3>\d[\d,]*)\s+of\s+(?:those|them|these)\b",
+    r"|(?<![\d.])(?P<whole3>\d[\d,]*)\b[^.]*?\b(?P<part3>\d[\d,]*)\s+of\s+(?:those|them|these)\b"
+    # "350 reviews (20%). Of those, 316 are negative."
+    r"|(?<![\d.])(?P<whole4>\d[\d,]*)\b[^.]*\.\s+Of\s+(?:those|them|these),?\s+(?P<part4>\d[\d,]*)\b",
     re.IGNORECASE,
 )
 LEANING = re.compile(
@@ -639,8 +642,8 @@ def shows_majority(text: str, before: str = "", after: str = "") -> bool:
     if any(part * 2 > whole >= part for whole in counts_in(before) for part in counts_in(after)):
         return True
     for match in PART_OF_WHOLE.finditer(text):
-        part = match["part"] or match["part2"] or match["part3"]
-        whole = match["whole"] or match["whole2"] or match["whole3"]
+        part = match["part"] or match["part2"] or match["part3"] or match["part4"]
+        whole = match["whole"] or match["whole2"] or match["whole3"] or match["whole4"]
         if count_value(whole) and count_value(part) * 2 > count_value(whole) >= count_value(part):
             return True
     # The largest of a breakdown by sentiment: more than the others together.
@@ -683,8 +686,11 @@ def theme_sentiments(sources: list[str]) -> dict[str, list[dict[str, int]]]:
 def unsupported_majorities(answer: str, sources: list[str]) -> list[str]:
     """Claims of a majority or a lean that the counts don't back. A sentence with "most", "mostly",
     "the majority" and the like is flagged unless it, the sentence before or the one after shows more
-    than half ("57 of 64", "Of the 2,468, 1,708 are", "76%"); the prompt asks for the count in the same
-    sentence, but one next to it is enough to show the claim was counted. A theme said to lean
+    than half ("57 of 64", "Of the 2,468, 1,708 are", "76%"), or the two after give "350 reviews. Of
+    those, 316 are". The
+    prompt asks for the count anywhere in the answer, but the check can't tell what a count is about,
+    so a wider window lets unrelated counts vouch for claims; a flag whose count is further away is
+    read and accepted. A theme said to lean
     negative (or positive) is flagged when no count of it in the overview or the tool results has more
     negative reviews than positive (or the reverse); a sentence that names no theme ("Smaller themes
     also lean negative.") is about the themes the next sentence names."""
@@ -702,8 +708,19 @@ def unsupported_majorities(answer: str, sources: list[str]) -> list[str]:
                 words = None
         if words:
             nearby = " ".join(sentences[max(0, index - 1):index + 2])
+            # Only "N reviews ... . Of those, M are" reaches the second sentence on: the claim, then the
+            # count of the reviews it is about, then the part ("Reviewers mostly complain about the
+            # stream. It is raised by 350 reviews. Of those, 316 are negative."). Any count that far
+            # on would let unrelated counts vouch for group claims.
+            further = " ".join(sentences[index + 1:index + 3])
+            of_those = [
+                match for match in PART_OF_WHOLE.finditer(further) if match["whole4"]
+                and count_value(match["part4"]) * 2 > count_value(match["whole4"]) >= count_value(match["part4"])
+            ]
             negated = re.search(r"(?:\bnot|n't)\s+$", sentence[max(0, words.start() - 6):words.start()])
-            if not negated and not shows_majority(nearby, sentence[:words.start()], sentence[words.end():]):
+            if not negated and not of_those and not shows_majority(
+                nearby, sentence[:words.start()], sentence[words.end():]
+            ):
                 problems.append(f"{words[0]!r} uncounted: {sentence.strip()[:120]!r}")
         for match in LEANING.finditer(sentence):
             direction = match["direction"].lower()

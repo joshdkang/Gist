@@ -443,13 +443,16 @@ def test_unsupported_majorities_flags_uncounted_most_and_wrong_leans():
         "Most themes are mostly positive.\n"
         "The newest reviews, from 2017-04-24 to 2017-05-03, are mostly about push notifications.\n"
         "Fried alligator (9 reviews) and Rabbit (5 reviews) were mostly positive.\n"
-        "Reviewers mostly complain about the stream [r:1]."
+        "Reviewers mostly complain about the stream [r:1].\n"
+        # An average out of a scale isn't a part of a whole.
+        "Two themes are overwhelmingly negative. The average rating is 3.03 out of 5."
     )
     assert unsupported_majorities(flagged, [overview]) == [
         "'Most themes' uncounted: 'Most themes are mostly positive.'",
         "'mostly' uncounted: 'The newest reviews, from 2017-04-24 to 2017-05-03, are mostly about push notifications.'",
         "'mostly' uncounted: 'Fried alligator (9 reviews) and Rabbit (5 reviews) were mostly positive.'",
         "'mostly' uncounted: 'Reviewers mostly complain about the stream .'",
+        "'overwhelmingly' uncounted: 'Two themes are overwhelmingly negative.'",
     ]
     counted = (
         "Smaller emerging topics are mostly negative: Media controls (57 negative of 64).\n"
@@ -464,6 +467,12 @@ def test_unsupported_majorities_flags_uncounted_most_and_wrong_leans():
         "Price and portions leans negative. Editorial trust leans positive (81 positive, 64 negative)."
     )
     assert unsupported_majorities(counted, [overview]) == []
+    # "Of those" two sentences on, standing alone.
+    stream = "Reviewers mostly complain about the stream. It is raised by 350 reviews (20%). Of those, 316 are negative."
+    assert unsupported_majorities(stream, [overview]) == []
+    assert unsupported_majorities(stream.replace("316", "116"), [overview]) == [
+        "'mostly' uncounted: 'Reviewers mostly complain about the stream.'",
+    ]
     # A lean is checked against every count of the theme: all reviews, and a list the answer read.
     lean = "Smaller themes also lean negative. Atmosphere and noise has 176 negative reviews."
     assert unsupported_majorities(lean, [overview]) == [
