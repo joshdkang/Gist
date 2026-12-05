@@ -325,7 +325,8 @@ def year_figures(sentence: str) -> list[tuple[str, list[str], float, float, bool
         chain = CHAIN.match(sentence, match.end())
         values = [low, high] + [float(value) for value in re.findall(r"\d+(?:\.\d+)?", chain[0] if chain else "")]
         end = chain.end() if chain else match.end()
-        taken = taken[:match.start()] + " " * (end - match.start()) + taken[end:]
+        # Blanked with a mark a list of years can't run across ("5% in 2009 and [band] in 2020").
+        taken = taken[:match.start()] + "#" * (end - match.start()) + taken[end:]
         # The span is looked for after the band, then before it, without crossing another share.
         after = re.split(r"\d%", sentence[end:])[0]
         before = re.split(r"\d%", sentence[:match.start()])[-1]

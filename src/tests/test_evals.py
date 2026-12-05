@@ -325,6 +325,8 @@ def test_misread_years_flags_figures_the_yearly_series_contradicts():
         "'26% in 2011 and again in 2013, 2014 and 2015' (negative_share_of_its_reviews 2014: 25%, 2015: 25%)",
     ]
     assert misread_years("It was 26% in 2011 and in 2013.", [trend]) == []
+    # A band between two figures doesn't join them into one list.
+    assert misread_years("It ranged from 49% in 2010 and 2015 to 63% in 2020.", [trend]) == []
     # A comparison of two years gives each theme's two shares.
     changes = json.dumps({
         "interval": "year", "period": "2017-01-01", "compared_with": "2016-01-01",
