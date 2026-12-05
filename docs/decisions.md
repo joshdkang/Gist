@@ -2328,5 +2328,26 @@ often than any other theme" with its count, and case 14 now counts the battery t
   rule's wording rather than writing a sentence for the reader, and says "Two reviewers said the cake
   tasted grainy, like cornbread [r:56702]" when only that one review says so. It now limits the cake
   claim to "the ones I read".
+
+### Chat eval: a check for small counts (2026-12-04)
+
+Both v13 runs got small counts wrong in ways no check caught: "Four of the 10 newest reviews raise
+this theme" when the tool's `by_theme` gave 3, and "Two reviewers said the cake tasted grainy, like
+cornbread [r:56702]" when only that review says so. `miscounted` flags both kinds:
+- "N of the M", where M is a set of reviews a tool counted by theme (a search's `listed`, the
+  `themes_they_raise` of `count_reviews`, a filtered `list_themes`) and the sentence, or the bold
+  heading of its line, names one of the set's themes: N must be one of those themes' counts, its total
+  or a sentiment's. A theme every review in the set raises is skipped, since it is what chose them
+  ("86 of those 95" Battery reviews are negative, "I read 8 of the 127").
+- A sentence that says a number of reviewers said, described, complained... (not "mention", which a
+  count from a tool says) and cites reviews must cite at least that many, unless it gives examples
+  ("such as").
+
+Run over every saved report (389 turns with tool results), it flags three, all real: the two above and
+the same "Two reviewers say the cake tasted like cornbread or grainy bread [r:56702]" on 2026-12-02.
+The first version took the whole line as the context and flagged two that weren't ("One of the 10
+newest contained instructions" in a paragraph naming Push notifications, and "8 of the 127" read of
+the 127 Waitstaff service reviews on screen); the sentence and its heading, and skipping the theme
+that chose the set, fixed both. Counts of a rating ("3 of the 10 are rated 5") aren't checked.
 - Case 20 quotes "a facelift" where the review says "an facelift": the model corrected the reviewer's
   typo, which the quote check counts as a mismatch.

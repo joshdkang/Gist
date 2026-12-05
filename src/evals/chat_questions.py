@@ -444,20 +444,8 @@ def misquoted(answer: str, results: list[str]) -> list[str]:
         except ValueError:
             continue
     texts = {review_id: comparable(text) for review_id, text in reviews.items()}
-    # Sentences end at . ! or ?, also inside a closing quote; citations that open a piece belong
-    # to the one before.
-    pieces: list[str] = []
-    for piece in re.split(r"(?<=[.!?])\s+|(?<=[.!?][\"”])\s+|\n+", answer):
-        # Only when a new sentence (or nothing) follows: in "[r:5] says ..." the citation is the
-        # sentence's own subject.
-        leading = re.match(r"(?:\s*\[r:\d+\])+[.,;]?(?=\s*(?:$|[A-Z\"“*-]))", piece)
-        if leading and pieces:
-            pieces[-1] += leading[0]
-            piece = piece[leading.end():]
-        if piece.strip():
-            pieces.append(piece)
     problems = []
-    for piece in pieces:
+    for piece in cited_pieces(answer):
         quotes = [quote[1:-1] for quote in QUOTED.findall(piece)]
         cited = [int(review_id) for review_id in re.findall(r"\[r:(\d+)\]", piece)]
         checkable = [review_id for review_id in cited if review_id in texts]
@@ -480,6 +468,116 @@ def misquoted(answer: str, results: list[str]) -> list[str]:
             else:
                 where = "in no review shown"
             problems.append(f"{quote!r} cited to {cited_list}: {where}")
+    return problems
+
+
+NUMBER_WORDS = {
+    word: value for value, word in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+        "sixteen seventeen eighteen nineteen twenty".split()
+    )
+}
+COUNT = r"\d[\d,]*|" + "|".join(NUMBER_WORDS)
+# "3 of the 10", "Four of the 10 newest", "127 of the 168 one-star reviews".
+PART_OF = re.compile(rf"\b(?P<part>{COUNT})\s+of\s+(?:the\s+|these\s+|those\s+)?(?P<whole>{COUNT})\b", re.IGNORECASE)
+# "Two reviewers said", "3 reviews describe": a number of reviewers saying something, not a count
+# from a tool ("28 reviews mention it", "the 62 reviews").
+SOME_REVIEWERS = re.compile(
+    rf"(?<!\bof )(?<!\bthe )(?<!\ball )(?<!\bthese )(?<!\bthose )"
+    rf"\b(?P<count>{COUNT})\s+(?:other\s+|more\s+)?(?:reviewers|reviews|people|customers|users|diners|guests)\s+"
+    r"(?:also\s+|both\s+|all\s+)?"
+    r"(?:said|say|says|wrote|write|called|call|describe[ds]?|complain(?:ed|s)?|found|find|felt|feel|"
+    r"report(?:ed|s)?|note[ds]?|praise[ds]?|like[ds]?|love[ds]?|thought|think|want(?:ed|s)?|ask(?:ed|s)?)\b",
+    re.IGNORECASE,
+)
+EXAMPLES_ONLY = re.compile(r"\b(?:such as|for example|for instance|e\.g\.|including|among them|of them)\b", re.IGNORECASE)
+
+
+def count_value(text: str) -> int:
+    return NUMBER_WORDS[text.lower()] if text.lower() in NUMBER_WORDS else int(text.replace(",", ""))
+
+
+def counted_sets(value: object) -> list[tuple[int, dict[str, set[int]]]]:
+    """Every set of reviews a tool result counts by theme, as (how many reviews, {theme name: the
+    counts it may be given}): the reviews a search listed (`listed`, each theme's total and its count
+    of each sentiment), the reviews count_reviews counted (`themes_they_raise`), and the reviews a
+    filtered theme list counted (`counted_reviews`, each theme's total and sentiments)."""
+    found = []
+    if isinstance(value, dict):
+        if isinstance(value.get("listed"), int) and isinstance(value.get("by_theme"), dict):
+            found.append((value["listed"], {
+                name: {sum(counts.values()), *counts.values()} for name, counts in value["by_theme"].items()
+            }))
+        if isinstance(value.get("reviews"), int) and isinstance(value.get("themes_they_raise"), list):
+            found.append((value["reviews"], {theme["name"]: {theme["reviews"]} for theme in value["themes_they_raise"]}))
+        if isinstance(value.get("counted_reviews"), int) and isinstance(value.get("themes"), list):
+            found.append((value["counted_reviews"], {
+                theme["name"]: {theme["reviews"], *theme.get("sentiment", {}).values()}
+                for theme in value["themes"] if "name" in theme and "reviews" in theme
+            }))
+        for item in value.values():
+            found.extend(counted_sets(item))
+    elif isinstance(value, list):
+        for item in value:
+            found.extend(counted_sets(item))
+    return found
+
+
+def cited_pieces(answer: str) -> list[str]:
+    """The answer's sentences with their citations, ending at . ! or ? (also inside a closing quote).
+    Citations that open a piece belong to the one before, unless the piece goes on without a new
+    sentence: in "[r:5] says ..." the citation is the sentence's own subject."""
+    pieces: list[str] = []
+    for piece in re.split(r"(?<=[.!?])\s+|(?<=[.!?][\"”])\s+|\n+", answer):
+        leading = re.match(r"(?:\s*\[r:\d+\])+[.,;]?(?=\s*(?:$|[A-Z\"“*-]))", piece)
+        if leading and pieces:
+            pieces[-1] += leading[0]
+            piece = piece[leading.end():]
+        if piece.strip():
+            pieces.append(piece)
+    return pieces
+
+
+def miscounted(answer: str, results: list[str]) -> list[str]:
+    """Small counts the answer gets wrong. "N of the M", where M is a set of reviews a tool counted by
+    theme and the line names one of its themes, must be one of those themes' counts (its total or a
+    sentiment's): "Four of the 10 newest reviews raise Push notifications" when by_theme gives 3. The
+    line is the context, so a list item's bold theme name counts. A sentence that says "Two reviewers"
+    (or reviews, people...) said something and cites reviews must cite at least that many, unless it
+    gives examples ("such as")."""
+    sets = []
+    for result in results:
+        try:
+            sets.extend(counted_sets(json.loads(result)))
+        except ValueError:
+            continue
+    problems = []
+    for line in re.sub(r"\[r:\d+\]", "", QUOTED.sub('""', answer)).splitlines():
+        heading = re.match(r"\s*(?:[-*]\s+)?\*\*(.+?)\*\*", line)
+        for sentence in re.split(r"(?<=[.!?])\s+", line):
+            context = f"{heading[1] if heading else ''} {sentence}".lower()
+            for match in PART_OF.finditer(sentence):
+                part, whole = count_value(match["part"]), count_value(match["whole"])
+                for total, themes in sets:
+                    if total != whole:
+                        continue
+                    # A theme every one of the reviews raises is the one they were chosen by.
+                    named = {
+                        name: counts for name, counts in themes.items()
+                        if name.lower() in context and whole not in counts
+                    }
+                    if named and not any(part in counts for counts in named.values()):
+                        given = ", ".join(f"{name}: {max(counts)}" for name, counts in named.items())
+                        problems.append(f"{match[0]!r} ({given} of the {total})")
+                        break
+    for piece in cited_pieces(QUOTED.sub('""', answer)):
+        cited = set(re.findall(r"\[r:(\d+)\]", piece))
+        if not cited or EXAMPLES_ONLY.search(piece):
+            continue
+        for match in SOME_REVIEWERS.finditer(piece):
+            count = count_value(match["count"])
+            if 1 < count <= 20 and len(cited) < count:
+                problems.append(f"{match[0]!r} citing {len(cited)}")
     return problems
 
 
@@ -513,6 +611,7 @@ class Turn:
     range_ends_missing: list[str] = field(default_factory=list)   # a series described without one extreme
     years_misread: list[str] = field(default_factory=list)   # a figure given for years the series contradicts
     misquoted: list[str] = field(default_factory=list)   # a quote its cited reviews don't contain
+    miscounted: list[str] = field(default_factory=list)   # a small count the tool's counts or citations contradict
     cited: int = 0
     not_shown: list[int] = field(default_factory=list)
     tool_errors: int = 0
@@ -545,6 +644,8 @@ class Result:
                 flags.append(f"{prefix}years misread: {figure}")
             for quote in turn.misquoted:
                 flags.append(f"{prefix}misquoted: {quote}")
+            for count in turn.miscounted:
+                flags.append(f"{prefix}miscounted: {count}")
             if turn.not_shown:
                 flags.append(f"{prefix}cited unseen {turn.not_shown}")
             if turn.tool_errors:
@@ -623,6 +724,7 @@ async def run_case(case: Case, client, embedder) -> Result:
                 turn.range_ends_missing = missing_range_ends(record.text, context.results)
                 turn.years_misread = misread_years(record.text, context.results)
                 turn.misquoted = misquoted(record.text, context.results)
+                turn.miscounted = miscounted(record.text, context.results)
                 turn.cited, turn.not_shown = len(cited), sorted(set(dropped))
                 turn.words = len(re.sub(r"\[r:\d+\]", "", record.text).split())
                 turn.tool_errors = sum(call["error"] for call in record.tool_calls)

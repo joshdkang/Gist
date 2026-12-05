@@ -381,3 +381,31 @@ def test_misquoted_flags_quotes_their_cited_reviews_dont_contain():
     ]
     # A citation that is its sentence's subject stays with its quote.
     assert misquoted('[r:2] says "constantly auto starts". [r:1] makes the same complaint.', [reviews]) == []
+
+
+def test_miscounted_flags_small_counts_the_tools_or_citations_contradict():
+    import json
+
+    from chat_questions import miscounted
+
+    listed = json.dumps({"reviews": [], "listed": {
+        "listed": 10,
+        "by_theme": {"Push notifications": {"negative": 3}, "General": {"positive": 2}},
+    }})
+    counted = json.dumps({"reviews": 95, "themes_they_raise": [
+        {"name": "Battery", "reviews": 95}, {"name": "Crashes", "reviews": 9},
+    ]})
+    answer = (
+        "**Push notifications.** Four of the 10 newest reviews raise this theme, and all four are negative.\n"
+        "Two of the 10 are short praise (General), such as \"Great\" [r:1].\n"
+        "Only one of the 10 raises Push notifications. Crashes come up in 9 of the 95.\n"
+        "86 of those 95 Battery reviews are negative.\n"
+        "Two reviewers said the cake was grainy [r:2]. Another said it was dry [r:3].\n"
+        "Two reviewers say the staff were rude [r:4][r:5]. Three reviewers liked it, such as one [r:6].\n"
+        "Of the 62, 23 raise the catalog; 28 reviews mention battery [r:7]."
+    )
+    assert miscounted(answer, [listed, counted, "not json"]) == [
+        "'Four of the 10' (Push notifications: 3 of the 10)",
+        "'one of the 10' (Push notifications: 3 of the 10)",
+        "'Two reviewers said' citing 1",
+    ]
