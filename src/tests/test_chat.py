@@ -633,6 +633,8 @@ async def test_a_checked_draft_is_shown_only_once_it_holds_up(call, db, seeded, 
     request = client.check_requests[0]
     assert request["model"] == config.settings.chat_verify_model
     assert draft in request["messages"][0]["content"] and "Overview:" in request["messages"][0]["content"]
+    # It knows today's date, as the chat model does (a draft naming it was flagged without).
+    assert "Today's date, given to the assistant with the question: " in request["messages"][0]["content"]
     check_cost = Decimal(str(message.verification["cost_usd"]))
     assert check_cost > 0 and message.cost_usd > check_cost
 

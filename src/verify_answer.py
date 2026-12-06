@@ -19,7 +19,7 @@ from typing import Any
 from anthropic import AsyncAnthropic, transform_schema
 from pydantic import BaseModel, ValidationError
 
-PROMPT_VERSION = 2  # see docs/decisions.md
+PROMPT_VERSION = 3  # see docs/decisions.md
 MAX_OUTPUT_TOKENS = 4000
 
 # Dollars per million tokens: input, output.
@@ -130,7 +130,7 @@ def in_draft(sentence: str, draft: str) -> bool:
 
 def check_message(
     question: str, on_screen: str, overview: str, results: list[str], draft: str,
-    earlier: list[tuple[str, str]] = (), calls: list[dict] | None = None,
+    earlier: list[tuple[str, str]] = (), calls: list[dict] | None = None, today: str = "",
 ) -> str:
     """The check's request. `calls` are the calls that produced the results, one for one (the
     successful ones: a failed call has no result): with them each result is labelled with its tool
@@ -142,6 +142,10 @@ def check_message(
             f"Q: {past_question}\nA: {past_answer}" for past_question, past_answer in earlier
         ))
     parts.append(f"Question: {question}")
+    if today:
+        # The assistant gets the date with the question; without it, the check took a date the
+        # draft named for one in no source.
+        parts.append(f"Today's date, given to the assistant with the question: {today}")
     if on_screen:
         parts.append(f"On screen: {on_screen}")
     parts.append(f"Overview:\n{overview}")
@@ -170,6 +174,7 @@ async def check_answer(
     draft: str,
     earlier: list[tuple[str, str]] = (),
     calls: list[dict] | None = None,
+    today: str = "",
 ) -> CheckOutcome:
     """The draft's problems. Never raises for a bad answer: the error is recorded and the problems
     are empty, so the caller shows the draft unchecked."""
@@ -179,7 +184,7 @@ async def check_answer(
         model=model,
         max_tokens=MAX_OUTPUT_TOKENS,
         system=SYSTEM,
-        messages=[{"role": "user", "content": check_message(question, on_screen, overview, results, draft, earlier, calls)}],
+        messages=[{"role": "user", "content": check_message(question, on_screen, overview, results, draft, earlier, calls, today)}],
         output_config={"format": {"type": "json_schema", "schema": transform_schema(Verification)}},
     )
     if "sonnet" in model or "opus" in model:

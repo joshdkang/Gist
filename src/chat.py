@@ -466,7 +466,7 @@ async def answer_question(
             if holding:
                 async for event in check_and_correct(
                     client, check_model, context, overview, history, question, on_screen, record,
-                    messages, response, system, tools,
+                    messages, response, system, tools, today,
                 ):
                     yield event
             return
@@ -559,6 +559,7 @@ async def check_and_correct(
     response,
     system: list[dict[str, Any]],
     tools: list[dict[str, Any]],
+    today: date | None = None,
 ) -> AsyncIterator[ChatEvent]:
     """Check the draft in `record` and yield the answer: the draft as it is when nothing is found,
     otherwise the chat model's correction, streamed. The check never costs the user the answer: if
@@ -572,6 +573,7 @@ async def check_and_correct(
                 client, check_model, question, on_screen, overview, context.results, draft,
                 [(turn.question, turn.answer) for turn in history],
                 [call for call in record.tool_calls if not call["error"]],   # one per result
+                today.isoformat() if today else "",
             ),
             settings.chat_verify_timeout_seconds,
         )

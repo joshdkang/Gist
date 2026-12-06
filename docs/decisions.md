@@ -3191,3 +3191,9 @@ variation; the false alarms halved. Two full eval runs (`chat_eval_20261206_1458
   into the corrected count).
 - **Got through:** "Most of these reviewers still praised the food" (run 1, case 4), uncounted, of the
   reviews read. The eval's other majority flags are claims its counts or the overview support.
+
+**Verification v3: today's date.** The chat model gets today's date with each question; the check
+didn't, so it flagged "far older than today's date (2026-12-06)" as a date in no source, and the
+correction removed the remark. The check now gets the question's date (`check_message`'s `today`;
+the offline scorer uses the date its report is named for). Not evaluated separately: it adds one line
+to the check's input.

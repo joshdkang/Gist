@@ -133,6 +133,8 @@ async def run(models: list[str], set_path: Path) -> None:
                 client, model, turn["question"], screens[item["case"], item["turn"]], built[case.entity_id][0],
                 turn["tool_results"], turn["answer"], earlier,
                 [call for call in turn["tool_calls"] if not call["error"]],
+                # The eval asked on the day its report is named for.
+                f"{item['report'][:4]}-{item['report'][4:6]}-{item['report'][6:8]}",
             )
         return item, outcome
 
