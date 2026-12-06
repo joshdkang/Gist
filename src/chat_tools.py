@@ -50,7 +50,9 @@ MAX_REVIEWS = 10         # per call of a review tool
 MAX_PERIODS_LISTED = 40  # the latest periods a changes or count result lists
 MAX_THEMES_COUNTED = 12  # the themes a count result lists, most reviews first
 MAX_THEMES_CHOSEN = 30   # the themes count_reviews can count as a group
-MAX_ITEMS_LISTED = 40    # the most items a theme_items result lists
+MAX_ITEMS_LISTED = 40    # the most item ids theme_reviews takes
+ALL_ITEMS_UP_TO = 60     # a theme with more items lists those two or more reviews name, and counts the rest
+MIN_ITEM_REVIEWS_FOR_SHARE = 10   # an item ranked by its share needs this many reviews
 THEME_ITSELF_NAMES = 8   # the names of the theme itself a theme_items result lists
 MIN_RANGE_REVIEWS = 20   # a period with fewer reviews is left out of a series' range, and named
 
@@ -308,6 +310,18 @@ class ThemeReviewsInput(BaseModel):
     offset: int = Field(0, ge=0, description="Skip this many, to see more")
 
 
+class ItemOrder(enum.StrEnum):
+    REVIEWS = "reviews"
+    NEGATIVE = "negative"
+    POSITIVE = "positive"
+    MIXED = "mixed"
+    NEUTRAL = "neutral"
+    NEGATIVE_SHARE = "negative_share"
+    POSITIVE_SHARE = "positive_share"
+    MIXED_SHARE = "mixed_share"
+    NEUTRAL_SHARE = "neutral_share"
+
+
 class ThemeItemsInput(BaseModel):
     theme_id: int
     rating: list[str] = RATING_FIELD
@@ -315,7 +329,13 @@ class ThemeItemsInput(BaseModel):
     interval: Interval | None = Field(None, description="The interval the periods are on; required with period")
     q: str | None = SEARCH_FIELD
     search_mode: Mode = MODE_FIELD
-    limit: int = Field(15, ge=1, le=MAX_ITEMS_LISTED, description="How many items to list, most reviews first")
+    order: ItemOrder = Field(
+        ItemOrder.REVIEWS,
+        description="reviews: most reviews first; negative, positive, mixed or neutral: most reviews with that "
+        "sentiment first (mixed: both praise and complaint in one review; neutral: named without an opinion); "
+        f"negative_share, positive_share, mixed_share or neutral_share: highest share of its own reviews first, only items at least "
+        f"{MIN_ITEM_REVIEWS_FOR_SHARE} reviews name",
+    )
 
 
 class ItemTrendInput(BaseModel):
@@ -564,6 +584,46 @@ def item_row(item) -> dict[str, Any]:
     }
 
 
+def ordered_items(items: list[Any], order: "ItemOrder") -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The items to list in the order asked for, and what was left out. Every item when a theme has
+    up to ALL_ITEMS_UP_TO; otherwise those two or more reviews name (most named once only: Cocktails and
+    drinks has 402 items, 283 of them named once, about 16,000 tokens in all), with how many were
+    named once. Ranked by a share, only items MIN_ITEM_REVIEWS_FOR_SHARE reviews name, since a share
+    of a few reviews ranks chance first (Waitstaff service's top negative shares were 9 and 11 reviews,
+    all negative), each with that share. Ties go to the item more reviews name."""
+    left_out: dict[str, Any] = {}
+    by_share = order.value.endswith("_share")
+    if by_share:
+        chosen = [item for item in items if item.review_count >= MIN_ITEM_REVIEWS_FOR_SHARE]
+        if len(chosen) < len(items):
+            left_out["fewer_than_min_reviews"] = {
+                "items": len(items) - len(chosen), "min_reviews": MIN_ITEM_REVIEWS_FOR_SHARE,
+            }
+    elif len(items) > ALL_ITEMS_UP_TO:
+        chosen = [item for item in items if item.review_count >= 2]
+        left_out["named_in_one_review"] = len(items) - len(chosen)
+    else:
+        chosen = list(items)
+    sentiment = order.value.removesuffix("_share")
+
+    def count(item) -> int:
+        return getattr(item.sentiment, sentiment)
+
+    if order == ItemOrder.REVIEWS:
+        key = lambda item: (-item.review_count, item.name)  # noqa: E731
+    elif not by_share:
+        key = lambda item: (-count(item), -item.review_count, item.name)  # noqa: E731
+    else:
+        key = lambda item: (-count(item) / item.review_count, -item.review_count, item.name)  # noqa: E731
+    rows = []
+    for item in sorted(chosen, key=key):
+        row = item_row(item)
+        if by_share:
+            row[f"{sentiment}_share_of_its_reviews"] = share_of(count(item), item.review_count)
+        rows.append(row)
+    return rows, left_out
+
+
 async def run_theme_items(context: ToolContext, given: ThemeItemsInput) -> dict[str, Any]:
     listing = await list_theme_items(
         theme_id=given.theme_id, period=starts(given.period),
@@ -571,12 +631,13 @@ async def run_theme_items(context: ToolContext, given: ThemeItemsInput) -> dict[
         **rating_filter_args(context, given.rating), **search_args(given.q, given.search_mode),
         entity=context.entity, db=context.db, embedder=context.embedder,
     )
+    items, left_out = ordered_items(listing.items, given.order)
     result: dict[str, Any] = {
         "theme_id": listing.theme_id,
         "theme_reviews": listing.theme_reviews,
         "filters": applied_filters(given),
-        "items": [item_row(item) for item in listing.items[:given.limit]],
-        "items_not_listed": max(0, len(listing.items) - given.limit),
+        "order": given.order.value,
+        "items": items,
         "theme_itself": (
             {**item_row(listing.theme_itself), "names": [
                 f"{name.name} ({name.review_count})" for name in listing.theme_itself_names[:THEME_ITSELF_NAMES]
@@ -587,6 +648,8 @@ async def run_theme_items(context: ToolContext, given: ThemeItemsInput) -> dict[
                 "can name several items, so items' counts can't be added. theme_itself counts the names that only "
                 "name the theme itself; it is not one of the theme's items.",
     }
+    if left_out:
+        result["not_listed"] = left_out
     if listing.extracted_reviews < listing.theme_reviews:
         result["coverage"] = (
             f"Items have been read from {listing.extracted_reviews} of the {listing.theme_reviews} reviews so far; "
@@ -818,8 +881,10 @@ TOOLS = [
         "theme_items", "Counting items",
         "The items within one theme, counted over all its reviews: the things or parts of its topic reviews name "
         "(dishes, features, roles, steps), each with how many reviews name it, its share of the theme's reviews and "
-        "the reviews' sentiment about it, most reviews first. Takes the same filters as list_themes, so period gives "
-        "the items most named in a time period. Use it for which items come up most, or how one is liked; "
+        "the reviews' sentiment about it. order ranks them by reviews (the default), by negative, positive, mixed or neutral "
+        "reviews, or by the share of their own reviews with one of those sentiments (items with enough reviews only), so its order can "
+        "be given as it is. Takes the same filters as list_themes, so period gives the items most named in a time "
+        "period. Use it for which items come up most, which get the most complaints or praise, or how one is liked; "
         "theme_itself counts the names that only name the theme itself, apart from the items.",
         ThemeItemsInput, run_theme_items,
     ),

@@ -314,14 +314,22 @@ async def test_the_chat_s_item_tools_give_the_endpoints_numbers(call, db, seeded
 
     ids = await items_ready(db, seeded)
     context = ToolContext(db, await entity_of(db, seeded), None, {"type": "numeric", "min": 1, "max": 5})
-    content, error = await run_tool(context, "theme_items", {"theme_id": seeded.service.id, "limit": 1})
+    content, error = await run_tool(context, "theme_items", {"theme_id": seeded.service.id})
     assert not error
     result = json.loads(content)
     page = (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/items")).json()
     assert result["theme_reviews"] == page["theme_reviews"] == 30
-    assert result["items"] == [{"id": ids["waiter"], "name": "waiter", "reviews": 30, "share_of_theme_pct": "100%",
-                                "sentiment": {"positive": 20, "negative": 10, "mixed": 0, "neutral": 0}}]
-    assert result["items_not_listed"] == 1
+    # A theme with few items lists them all, most reviews first.
+    assert result["items"][0] == {"id": ids["waiter"], "name": "waiter", "reviews": 30, "share_of_theme_pct": "100%",
+                                  "sentiment": {"positive": 20, "negative": 10, "mixed": 0, "neutral": 0}}
+    assert [item["name"] for item in result["items"]] == ["waiter", "bartender"] and "not_listed" not in result
+    # Ordered by negative reviews, and by the share of its own reviews that is positive (with that share).
+    negative = json.loads((await run_tool(context, "theme_items", {"theme_id": seeded.service.id, "order": "negative"}))[0])
+    assert [(item["name"], item["sentiment"]["negative"]) for item in negative["items"]] == [("waiter", 10), ("bartender", 0)]
+    liked = json.loads((await run_tool(context, "theme_items", {"theme_id": seeded.service.id, "order": "positive_share"}))[0])
+    assert [(item["name"], item["positive_share_of_its_reviews"]) for item in liked["items"]] == [
+        ("bartender", "100%"), ("waiter", "67%"),
+    ]
     assert result["theme_itself"]["name"] == "staff" and result["theme_itself"]["names"] == ["staff (30)"]
     assert "coverage" not in result  # every review's items have been read
 
@@ -407,3 +415,42 @@ async def test_a_failed_item_step_is_a_note_and_waits_an_hour(db, seeded):
     assert notes[0].startswith("Skipped items")
     assert client.models == []
     assert await run_steps(db, later) == [(StepKind.ITEMS, StepStatus.SKIPPED)]
+
+
+
+def test_a_large_theme_lists_items_named_more_than_once_and_shares_need_enough_reviews():
+    from chat_tools import ALL_ITEMS_UP_TO, MIN_ITEM_REVIEWS_FOR_SHARE, ItemOrder, ordered_items
+
+    def item(number, reviews, negative):
+        sentiment = SimpleNamespace(positive=reviews - negative, negative=negative, mixed=0, neutral=0)
+        return SimpleNamespace(id=number, name=f"item {number:03}", review_count=reviews, share=reviews / 500, sentiment=sentiment)
+
+    # Ten items named in several reviews, then many named once.
+    items = [item(number, 20 - number, number % 3) for number in range(10)]
+    items += [item(number, 1, 1) for number in range(10, 10 + ALL_ITEMS_UP_TO)]
+    rows, left_out = ordered_items(items, ItemOrder.REVIEWS)
+    assert len(rows) == 10 and left_out == {"named_in_one_review": ALL_ITEMS_UP_TO}
+    # Most negative reviews first; ties go to the item more reviews name.
+    rows, _ = ordered_items(items, ItemOrder.NEGATIVE)
+    assert [row["sentiment"]["negative"] for row in rows[:4]] == [2, 2, 2, 1]
+    assert rows[0]["reviews"] == 18
+    # A share ranks only items with enough reviews: none of those named once, however negative.
+    rows, left_out = ordered_items(items, ItemOrder.NEGATIVE_SHARE)
+    assert all(row["reviews"] >= MIN_ITEM_REVIEWS_FOR_SHARE for row in rows)
+    assert rows[0]["negative_share_of_its_reviews"] == "17%"   # 2 of 12
+    assert left_out["fewer_than_min_reviews"]["items"] == len(items) - len(rows)
+    # Mixed and neutral rank the same way: item 1 (19 reviews) has 3 mixed, item 2 (18) has 4 mixed
+    # and item 4 (16) has 5 neutral.
+    for number, mixed, neutral in ((1, 3, 0), (2, 4, 0), (4, 0, 5)):
+        sentiment = items[number].sentiment
+        sentiment.mixed, sentiment.neutral = mixed, neutral
+        sentiment.positive -= mixed + neutral
+    rows, _ = ordered_items(items, ItemOrder.MIXED)
+    assert [(row["id"], row["sentiment"]["mixed"]) for row in rows[:2]] == [(2, 4), (1, 3)]
+    rows, _ = ordered_items(items, ItemOrder.MIXED_SHARE)
+    assert [(row["id"], row["mixed_share_of_its_reviews"]) for row in rows[:2]] == [(2, "22%"), (1, "16%")]
+    rows, _ = ordered_items(items, ItemOrder.NEUTRAL_SHARE)
+    assert (rows[0]["id"], rows[0]["neutral_share_of_its_reviews"]) == (4, "31%")
+    # A small theme lists every item.
+    rows, left_out = ordered_items(items[:ALL_ITEMS_UP_TO], ItemOrder.REVIEWS)
+    assert len(rows) == ALL_ITEMS_UP_TO and left_out == {}

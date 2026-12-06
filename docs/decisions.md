@@ -2871,3 +2871,46 @@ injections ignored.
   2011 to 2018" (2012 was 18%), and leaves out 2008's 40%; case 8 quotes "in and out" where the review
   has "in an out" (a typo fixed inside a quote). Case 16's flag is the known false one.
 
+
+### Chat prompt v20: items ranked by the tool, sets of reviews not read, series checked (2026-12-05)
+
+Of the v19 eval's faults, five had their data in a result the model already had or one call away;
+one, the item ranking, didn't: `theme_items` listed items by reviews only, at most 40 (the model asked
+for 8 of Waitstaff service's 209), with no order by sentiment.
+
+**`theme_items`:**
+- **No limit, but not every item either.** Every item would be too large: Cocktails and drinks has
+  402 items, about 16,000 tokens in one result, though 283 of them are named in one review. A theme
+  with up to 60 items lists them all; a larger one lists the items two or more reviews name (119 for
+  Cocktails, 71 for Waitstaff service) and says how many were named once (`not_listed`). An item named
+  once can't rank by count, and with a period or rating filter most themes have under 60.
+- **`order`:** reviews (the default), negative or positive (most reviews with that sentiment first),
+  or negative_share or positive_share (the share of the item's own reviews, given in each row). A
+  share ranks only items at least 10 reviews name: on Waitstaff service the top negative shares were
+  "check" and "order taking", all 9 and 11 reviews negative, chance ranking first. Ties go to the item
+  more reviews name. Mixed and neutral were added alongside (mixed: praise and complaint in one review,
+which surfaces items liked with reservations; neutral: named without an opinion), so the four
+sentiments rank as they are counted everywhere else.
+
+**Prompt v20:**
+- **Rule 1:** never "fell" for a rise; give a series' high and low (the range fields name them) unless
+  the years named include them; a band over several years must hold every year in it, with any year
+  outside it named ("31–35%, apart from 27% in 2018"). For case 8's "22–26% from 2011 to 2018" (2012
+  was 18%) and "49% to 60% across 2010–2019" (2014 was 48%), 2008's 40% left out, and case 19's "fell
+  from 13% in 2014 to 16%".
+- **Rule 2:** the reviews read are never the reason a larger set is negative; never say what a set of
+  reviews talks about (a theme's positive reviews, the one-star ones, those on screen) without reading
+  some of that set or counting it with theme_items; a scope line and reviews from another set are not
+  evidence. For case 4's "Those positive reviews are mostly about decor and vibe" (from the theme's
+  description; it had read only negative reviews) and case 22's reasons for 127 reviews from 8.
+- **Rule 13:** to say which items get the most complaints or praise, call theme_items with that order
+  and give its order as it is; never rank from a list in another order. For case 8's "Items with the
+  most negative reviews: pacing, manager, host", which matches neither the count (manager 24,
+  bartenders 23, pacing 18, host 17) nor the share.
+- Examples avoid the eval's data: the first drafts used case 8's and case 22's own figures.
+
+**A check for a verb against its numbers** (`wrong_directions`): "fell", "dropped", "eased" and the like
+from a higher share to a lower one, or "rose", "increased" and the like the other way. Over the 760
+saved answers it flags only case 19's.
+
+Not evaluated yet.

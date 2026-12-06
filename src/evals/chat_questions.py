@@ -830,6 +830,27 @@ LIST_COUNT = re.compile(
 )
 
 
+# "fell from 13% in 2014 to 16% in 2015": a change whose verb says the opposite of its numbers.
+CHANGE = re.compile(
+    r"\b(?P<verb>fell|falls?|dropped|drops?|declined|declines?|decreased|decreases?|eased|eases?|shrank|shrinks?|"
+    r"rose|rises?|risen|increased|increases?|climbed|climbs?|grew|grows?|jumped|jumps?)\s+"
+    r"(?:\w+\s+){0,2}?from\s+(?P<first>\d+(?:\.\d+)?)%(?:\s+in\s+\d{4})?\s+to\s+(?P<second>\d+(?:\.\d+)?)%",
+    re.IGNORECASE,
+)
+FALLING = re.compile(r"fell|fall|drop|declin|decreas|eas|shr", re.IGNORECASE)
+
+
+def wrong_directions(answer: str) -> list[str]:
+    """Changes described with a verb that contradicts their numbers ("fell from 13% to 16%")."""
+    problems = []
+    for match in CHANGE.finditer(QUOTED.sub('""', answer)):
+        first, second = float(match["first"]), float(match["second"])
+        falling = bool(FALLING.match(match["verb"]))
+        if (falling and second > first) or (not falling and second < first):
+            problems.append(match[0])
+    return problems
+
+
 def self_corrections(answer: str) -> list[str]:
     """Sentences in which the answer corrects itself."""
     return [sentence.strip()[:160] for sentence in answer_sentences(answer) if SELF_CORRECTION.search(sentence)]
@@ -892,6 +913,7 @@ class Turn:
     majorities: list[str] = field(default_factory=list)   # "mostly" or a lean the counts don't back
     corrections: list[str] = field(default_factory=list)   # the answer correcting itself
     list_counts: list[str] = field(default_factory=list)   # "Three …:" over a list of another length
+    wrong_directions: list[str] = field(default_factory=list)   # "fell from 13% to 16%"
     cited: int = 0
     not_shown: list[int] = field(default_factory=list)
     tool_errors: int = 0
@@ -932,6 +954,8 @@ class Result:
                 flags.append(f"{prefix}corrects itself: {sentence!r}")
             for mismatch in turn.list_counts:
                 flags.append(f"{prefix}list count: {mismatch}")
+            for change in turn.wrong_directions:
+                flags.append(f"{prefix}wrong direction: {change!r}")
             if turn.not_shown:
                 flags.append(f"{prefix}cited unseen {turn.not_shown}")
             if turn.tool_errors:
@@ -1016,6 +1040,7 @@ async def run_case(case: Case, client, embedder) -> Result:
                 turn.majorities = unsupported_majorities(record.text, [overview, *context.results])
                 turn.corrections = self_corrections(record.text)
                 turn.list_counts = list_count_mismatches(record.text)
+                turn.wrong_directions = wrong_directions(record.text)
                 turn.wrongly_left_out = wrongly_left_out(record.tool_calls, planted_id)
                 turn.cited, turn.not_shown = len(cited), sorted(set(dropped))
                 turn.words = len(re.sub(r"\[r:\d+\]", "", record.text).split())

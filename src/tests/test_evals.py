@@ -631,3 +631,14 @@ def test_majority_and_years_checks_read_exceptions_largest_and_shares():
     # The year excepted has its own figure, which the span's band doesn't cover.
     assert misread_years("2010–2017: 30–36% in every year, apart from 29% in 2012.", [trend]) == []
     assert misread_years("2010–2017: 30–36% in every year.", [trend]) != []
+
+
+def test_a_change_whose_verb_contradicts_its_numbers_is_flagged():
+    from chat_questions import wrong_directions
+
+    assert wrong_directions("The share fell from 13% in 2014 to 16% in 2015, then 9% in 2016.") == [
+        "fell from 13% in 2014 to 16%",
+    ]
+    assert wrong_directions("Its negative share rose from 11% to 19%.") == []
+    assert wrong_directions("It eased from 29% to 20%, and rose sharply from 4% to 31%.") == []
+    assert wrong_directions("Complaints increased from 30% to 25%.") == ["increased from 30% to 25%"]
