@@ -3085,3 +3085,11 @@ run against the current labels without asking the model again. On the corrected 
 an answer's cost). Haiku's false alarms are the reason to have the revision act as a filter: the chat
 model (Sonnet) gets each problem with its evidence and keeps a sentence whose evidence doesn't show it
 wrong, a second look Haiku's misreads above wouldn't survive.
+
+**Phase 2: the code checks shared.** The checks without known false flags moved from the eval to
+`answer_checks.py` (43 functions and patterns, unchanged), with `code_findings` running them all for
+the runtime check; the eval re-exports them, so its tests and its findings are the same (compared over
+all 963 saved answers: no difference). The eval keeps the checks meant for a reader (claims about a
+whole series, uncounted majorities, numbers not found in the sources). The range check's two known
+false flags ("none in 2017" for a 0% low, "85–95%" for a stated band) are left to the correction, which
+keeps a sentence its evidence doesn't show wrong.

@@ -657,3 +657,14 @@ def test_a_count_of_what_the_reviews_read_say_must_cite_each_one():
     assert miscounted("7 of the 8 still praise the food.", [listed]) == ["'7 of the 8' citing 0"]
     # A tool's count of a larger set needs no citation.
     assert miscounted("The manager comes up in 15 of the 127 reviews, and 13 mention it negatively.", [listed]) == []
+
+
+def test_code_findings_run_every_answer_check():
+    from answer_checks import code_findings
+
+    answer = "Three topics rate low:\n- A\n- B\n\nThe share fell from 13% to 16%. Correction: it rose."
+    findings = code_findings(answer, [])
+    assert ("a change whose word contradicts its numbers", "fell from 13% to 16%") in findings
+    assert ("a count that introduces a list of another length", "says 3, lists 2: 'Three topics rate low:'") in findings
+    assert [name for name, _ in findings].count("the answer correcting itself") == 1
+    assert code_findings("Reviewers like the cake.", []) == []
