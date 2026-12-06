@@ -42,7 +42,7 @@ from routers.themes import (
     rating_filter,
     sentiment_counts,
 )
-from schemas import PeriodCount, ReviewFacets, ReviewListItem, ReviewTag, ThemeFacet
+from schemas import PeriodCount, ReviewFacets, ReviewListItem, OverallSentimentCounts, ReviewTag, ThemeFacet
 from embeddings import Embedder, get_embedder
 from search import SearchMode, review_search
 from theme_stats import per_review_theme_sentiment
@@ -348,4 +348,33 @@ async def review_facets(
         .order_by(period)
     )
     periods = [PeriodCount(period_start=start, reviews=count) for start, count in period_rows]
-    return ReviewFacets(total=total, themes=facets, ratings=ratings, period_interval=period_interval.value, periods=periods)
+    overall_sentiment = await overall_sentiment_counts(db, filters.condition())
+    return ReviewFacets(
+        total=total, themes=facets, ratings=ratings, period_interval=period_interval.value, periods=periods,
+        overall_sentiment=overall_sentiment,
+    )
+
+
+async def overall_sentiment_counts(db: AsyncSession, condition: ColumnElement[bool]) -> OverallSentimentCounts:
+    """The selected reviews by their overall sentiment, across all their themes: only positive, only negative,
+    both (a mixed tag counts as both), or neutral only (neutral or unknown sentiments only). Each review once."""
+    praise = (ReviewTheme.sentiment.in_([Sentiment.POSITIVE, Sentiment.MIXED]))
+    complaint = (ReviewTheme.sentiment.in_([Sentiment.NEGATIVE, Sentiment.MIXED]))
+    per_review = (
+        select(
+            func.coalesce(func.bool_or(praise), False).label("praise"),
+            func.coalesce(func.bool_or(complaint), False).label("complaint"),
+        )
+        .select_from(ReviewTheme)
+        .join(Review, Review.id == ReviewTheme.review_id)
+        .where(condition)
+        .group_by(ReviewTheme.review_id)
+        .subquery()
+    )
+    row = (await db.execute(select(
+        func.count().filter(per_review.c.praise & ~per_review.c.complaint),
+        func.count().filter(per_review.c.complaint & ~per_review.c.praise),
+        func.count().filter(per_review.c.praise & per_review.c.complaint),
+        func.count().filter(~per_review.c.praise & ~per_review.c.complaint),
+    ))).one()
+    return OverallSentimentCounts(only_positive=row[0], only_negative=row[1], positive_and_negative=row[2], neutral_only=row[3])

@@ -373,6 +373,9 @@ def year_figures(sentence: str) -> list[tuple[str, list[str], float, float, bool
     return figures
 
 
+EXCEPTION = re.compile(r"\b(?:apart from|except(?: for| in)?|other than|but not|save for)\b", re.IGNORECASE)
+
+
 def misread_years(answer: str, results: list[str]) -> list[str]:
     """Figures the answer gives for years that the yearly series in its tool results contradict:
     "49% in 2014 and 2015" when 2014 was 48%, or "22% to 26% from 2011 to 2018" when 2012 was 18%.
@@ -387,7 +390,15 @@ def misread_years(answer: str, results: list[str]) -> list[str]:
             continue
     problems = []
     for sentence in answer_sentences(answer):
+        # "30–36% in every year from 2010 to 2017, apart from 29% in 2012": the span's figure doesn't
+        # cover the year excepted, which has a figure of its own.
+        exception = EXCEPTION.search(sentence)
+        excepted = years_in(sentence[exception.end():]) if exception else set()
         for words, years, low, high, _ in year_figures(sentence):
+            if exception and sentence.find(words) < exception.start():
+                years = [year for year in years if year not in excepted]
+                if not years:
+                    continue
             within = [
                 (name, points) for name, points in series
                 if all(year in points for year in years)
@@ -638,7 +649,7 @@ MAJORITY_WORDS = re.compile(
     r"\b(?:mostly|largely|mainly|primarily|predominantly|chiefly|overwhelmingly|the (?:vast )?majority|the bulk)\b"
     # "most" only before "of", a plural ("most themes", "most podcast reviews") or a verb ("most don't").
     # Not "the 10 most recent reviews", "the 8 most typical ones" or "complain about most is ...".
-    r"|(?<!\bthe )(?<!\bat )(?<!\bnext )(?<!\d )\bmost\s+(?!(?:recent|common|often|frequent)\b)"
+    r"|(?<!\bthe )(?<!\bat )(?<!\bnext )(?<!\d )\bmost\s+(?!(?:recent|common|often|frequent|among|across)\b)"
     r"(?:of\b|(?:[a-z]+\s+)?[a-z]{2,}s\b|"
     r"(?:do|don't|did|didn't|say|said|have|had|like|liked|feel|felt|find|found|agree)\b)",
     re.IGNORECASE,
@@ -649,13 +660,13 @@ SENTIMENT_COUNT = re.compile(
 )
 # A part shown as more than half of a whole: "57 of 64", "57 negative of 64", "Of the 2,468 ..., 1,708
 # are", "350 reviews ..., and 316 of those".
-# Not the "03 out of 5" of an average ("3.03 out of 5").
+# Not the "03 out of 5" of an average ("3.03 out of 5"). A whole is never a share ("(29%), and 20 of them").
 PART_OF_WHOLE = re.compile(
     rf"(?<![\d.])(?P<part>{COUNT})\s+(?:\w+\s+){{0,2}}of\s+(?:the\s+|these\s+|those\s+)?(?P<whole>{COUNT})\b"
     r"|\b[Oo]f\s+(?:the\s+|these\s+|those\s+)?(?P<whole2>\d[\d,]*)\b[^.]*?\b(?P<part2>\d[\d,]*)\s+(?:are|were|is|was)\b"
-    r"|(?<![\d.])(?P<whole3>\d[\d,]*)\b[^.]*?\b(?P<part3>\d[\d,]*)\s+of\s+(?:those|them|these)\b"
+    r"|(?<![\d.])(?P<whole3>\d[\d,]*)(?![\d,]*%)\b[^.]*?\b(?P<part3>\d[\d,]*)\s+of\s+(?:those|them|these)\b"
     # "350 reviews (20%). Of those, 316 are negative."
-    r"|(?<![\d.])(?P<whole4>\d[\d,]*)\b[^.]*\.\s+Of\s+(?:those|them|these),?\s+(?P<part4>\d[\d,]*)\b",
+    r"|(?<![\d.])(?P<whole4>\d[\d,]*)(?![\d,]*%)\b[^.]*\.\s+Of\s+(?:those|them|these),?\s+(?P<part4>\d[\d,]*)\b",
     re.IGNORECASE,
 )
 LEANING = re.compile(

@@ -201,6 +201,7 @@ async def test_count_reviews_counts_a_topic_over_time_with_its_ratings(call, see
     page = (await call("GET", f"/entities/{seeded.entity_id}/reviews/facets", params={"q": "Seed"})).json()
     assert everything["reviews"] == page["total"]
     assert sum(row[1] for row in everything["over_time"]["rows"]) == page["total"]
+    assert everything["reviews_by_overall_sentiment"] == page["overall_sentiment"]
     assert everything["ratings"]["average"] == 3.0
     # Service's ten negative reviews, all of which also raise Service; Price has 0, 3, 6 and 9.
     assert negative["reviews"] == 10 and negative["share_pct_of_all_classified"] == "25%"
@@ -341,6 +342,13 @@ async def test_the_tools_return_the_pages_numbers(call, seeded, chat_setup):
             expected.setdefault(name, {}).setdefault(sentiment, 0)
             expected[name][sentiment] += 1
     assert listed["by_theme"] == expected
+    # by_overall_sentiment counts each review once, over all its themes.
+    counts_by_sentiment = {"only_positive": 0, "only_negative": 0, "positive_and_negative": 0, "neutral_only": 0}
+    for item in search["reviews"]:
+        sentiments = set(item["themes"].values())
+        praise, complaint = bool(sentiments & {"positive", "mixed"}), bool(sentiments & {"negative", "mixed"})
+        counts_by_sentiment[("positive_and_negative" if complaint else "only_positive") if praise else ("only_negative" if complaint else "neutral_only")] += 1
+    assert listed["by_overall_sentiment"] == counts_by_sentiment
     totals = [sum(counts.values()) for counts in listed["by_theme"].values()]
     assert totals == sorted(totals, reverse=True)
 
@@ -393,8 +401,13 @@ def test_listed_summary_counts_ratings_highest_first_and_the_unrated():
             "Price": {"negative": 2, "mixed": 1},
             "Desserts": {"positive": 1, "unknown": 1},
         },
+        # Each review once over all its themes: a mixed tag is both; neutral or none is neutral only.
+        "by_overall_sentiment": {"only_positive": 1, "only_negative": 3, "positive_and_negative": 1, "neutral_only": 1},
     }
-    assert listed_summary([]) == {"listed": 0, "dates": None, "by_rating": {}, "by_theme": {}}
+    assert listed_summary([]) == {
+        "listed": 0, "dates": None, "by_rating": {}, "by_theme": {},
+        "by_overall_sentiment": {"only_positive": 0, "only_negative": 0, "positive_and_negative": 0, "neutral_only": 0},
+    }
 
 
 def test_theme_listed_summary_counts_the_sentiments_for_the_theme():

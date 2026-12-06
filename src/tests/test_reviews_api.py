@@ -138,3 +138,23 @@ async def test_facets_count_the_periods_under_the_other_filters(call, seeded):
     )
     assert body["total"] == 0
     assert [(period["period_start"][:4], period["reviews"]) for period in body["periods"]] == [("2020", 10)]
+
+
+def overall_sentiment_of(review: dict) -> str:
+    sentiments = {tag["sentiment"] for tag in review["themes"]}
+    praise, complaint = bool(sentiments & {"positive", "mixed"}), bool(sentiments & {"negative", "mixed"})
+    if praise:
+        return "positive_and_negative" if complaint else "only_positive"
+    return "only_negative" if complaint else "neutral_only"
+
+
+async def test_facets_count_the_reviews_by_overall_sentiment_as_the_list_shows_them(call, seeded):
+    path = f"/entities/{seeded.entity_id}/reviews"
+    for params in ({}, {"theme": f"{seeded.service.id}:negative"}, {"rating": ["1"], "rating_scale": '{"type": "numeric", "min": 1, "max": 5}'}):
+        reviews = (await call("GET", path, params={**params, "limit": 100})).json()
+        body, _ = await facets(call, seeded, **params)
+        expected = {"only_positive": 0, "only_negative": 0, "positive_and_negative": 0, "neutral_only": 0}
+        for review in reviews:
+            expected[overall_sentiment_of(review)] += 1
+        assert body["overall_sentiment"] == expected
+        assert sum(expected.values()) == body["total"]

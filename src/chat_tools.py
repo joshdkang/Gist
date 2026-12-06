@@ -199,7 +199,21 @@ def listed_summary(reviews: list[Any]) -> dict[str, Any]:
         name: dict(sorted(counts.items(), key=lambda item: order.get(item[0], len(order))))
         for name, counts in sorted(by_theme.items(), key=lambda item: -sum(item[1].values()))
     }
+    summary["by_overall_sentiment"] = overall_sentiment_of_list(reviews)
     return summary
+
+
+def overall_sentiment_of_list(reviews: list[Any]) -> dict[str, int]:
+    """The reviews by their overall sentiment across all their themes, as the facets count them: a count to give
+    for "the reviews I read were mostly negative" (said uncounted in four answers on prompt v18)."""
+    counts_by_sentiment = {"only_positive": 0, "only_negative": 0, "positive_and_negative": 0, "neutral_only": 0}
+    for review in reviews:
+        sentiments = {str(getattr(tag.sentiment, "value", tag.sentiment)) for tag in review.themes}
+        praise = bool(sentiments & {"positive", "mixed"})
+        complaint = bool(sentiments & {"negative", "mixed"})
+        key = ("positive_and_negative" if complaint else "only_positive") if praise else ("only_negative" if complaint else "neutral_only")
+        counts_by_sentiment[key] += 1
+    return counts_by_sentiment
 
 
 def rating_filter_args(context: ToolContext, rating: list[str]) -> dict[str, Any]:
@@ -705,6 +719,7 @@ async def run_count_reviews(context: ToolContext, given: CountReviewsInput) -> d
             for theme in raised[:max(MAX_THEMES_COUNTED, len(chosen_themes))]
         ],
     }
+    result["reviews_by_overall_sentiment"] = facets.overall_sentiment.model_dump()
     if any_of_several:
         result["themes_they_raise_covers"] = "the chosen themes only"
     # The rating counts leave out the rating filter, so with one they would describe other reviews.
@@ -820,7 +835,8 @@ TOOLS = [
         "optionally within one theme, ratings or periods, with the themes each raises. Use it for topics "
         "that aren't a theme, or to list reviews by rating or date. `listed` counts the reviews returned: "
         "how many, the dates they span, how many have each rating, and how many raise each theme with each "
-        "sentiment (by_theme, most raised first). leave_out drops reviews from the list and its counts.",
+        "sentiment (by_theme, most raised first), and each review's overall sentiment across all its themes "
+        "(by_overall_sentiment: only positive, only negative, both, or neutral only). leave_out drops reviews from the list and its counts.",
         SearchReviewsInput, run_search_reviews,
     ),
     Tool(
@@ -828,7 +844,8 @@ TOOLS = [
         "How many reviews match a search (a topic that isn't a theme, such as a feature's name) or other filters: "
         "the total and share, the count per period against all reviews (with the lowest and highest share), their "
         "average rating and distribution, and "
-        "the themes they raise. Use it for how many, how often and over time; search_reviews to read them. "
+        "the themes they raise, and their overall sentiment across all their themes (reviews_by_overall_sentiment: "
+        "only positive, only negative, both, or neutral only). Use it for how many, how often and over time; search_reviews to read them. "
         "With several theme_ids it counts a group of themes as one (how many reviews raise any of them), which "
         "adding the themes' own counts can't do.",
         CountReviewsInput, run_count_reviews,

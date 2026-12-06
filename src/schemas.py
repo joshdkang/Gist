@@ -253,6 +253,14 @@ class ThemeFacet(BaseModel):
     )
 
 
+class OverallSentimentCounts(BaseModel):
+    """Reviews by their overall sentiment across all their themes, each counted once."""
+    only_positive: int
+    only_negative: int
+    positive_and_negative: int = Field(description="Positive and negative tags, or a mixed one")
+    neutral_only: int = Field(description="Only neutral or unknown sentiments")
+
+
 class ReviewFacets(BaseModel):
     total: int = Field(description="Reviews the filters select")
     themes: list[ThemeFacet]
@@ -260,6 +268,9 @@ class ReviewFacets(BaseModel):
     period_interval: str
     periods: list["PeriodCount"] = Field(
         description="Reviews per period (on period_interval) under every filter but the period, oldest first"
+    )
+    overall_sentiment: OverallSentimentCounts = Field(
+        description="The selected reviews by their overall sentiment across all their themes"
     )
 
 

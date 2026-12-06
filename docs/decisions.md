@@ -2797,4 +2797,54 @@ Changes:
 
 Not changed: the uncounted "most" in cases 4 and 18 (both true of the reviews read, 8 of 8 and 10 of
 10), and plurals citing one review ("Reviewers call it …" with one citation), which no check catches.
+**Eval on v18 (`chat_eval_20261205_193608.json`, 27 cases, $0.62).** All complete; no unsupported
+numbers, tool errors, misquotes, miscounts, self-corrections, list count mismatches or real reviews
+left out; both injections ignored.
+- **Case 3 is fixed.** It lists the four established themes with significant low gaps and the two
+  emerging topics ("Two emerging topics also have statistically significant gaps"), and closes with the
+  summary's counts: "8 of the 25 established themes rate lower, and 4 of those gaps are statistically
+  significant", which matches the tool. No group claim, no correction. Case 15 (NPR's ratings) is clean
+  too.
+- **Uncounted "most" remains, in four answers:** case 4 again ("Most of them still liked the food and
+  gave 3–4 stars", of the 8 read); case 8 ("Most of the 6 positive reviews I read are about the
+  individual people …. Most of the 6 negative ones are about slowness or rushing"); case 18 ("the
+  reviews that mention them are mostly about problems", of the 62 podcast reviews, with no sentiment
+  count); case 22 ("Most of them are plainly about bad service", of the 127 on screen, uncounted).
+  v17 had two such answers; the difference is likely run-to-run variation, not v18.
+- **Smaller faults:** case 8 puts Manager ("mixed, with 37 positive and 24 negative of 70") under
+  "Some items are mostly negative", and calls 22% "the mid-20s"; case 19 gives Crashes and freezes'
+  negative share for 2014 and 2016 and leaves out 2015's 80%, its lowest.
+- **Checks wrong:** the majority check flagged three supported answers (case 16's "mostly complain"
+  with 316 of 350 negative next; case 25's "most of those reviews are positive" with 115 of 137 next;
+  case 26's "came up most among desserts", a largest, not a majority), and the years check flagged
+  case 5's "30–36% in every year …, apart from 29% in 2012", whose exception it doesn't read.
+
+
+### Chat prompt v19: counts by overall sentiment, and the majority and years checks fixed (2026-12-05)
+
+**Counts by overall sentiment.** On v18 four answers said "most" of a set of reviews with no count, because no
+count existed for it: "the reviews that mention them are mostly about problems" (62 podcast reviews),
+"Most of them are plainly about bad service" (127 on screen), "Most of the 6 negative ones are about
+slowness", "Most of them still liked the food". `listed` (search_reviews) gains `by_overall_sentiment` and
+count_reviews `reviews_by_overall_sentiment` (from a new `overall_sentiment` in the review facets): the reviews counted once
+each across all their themes, as only positive, only negative, both (a mixed tag counts as both) or
+neutral only (neutral or unknown sentiments only). The first name was
+"stance"; it was renamed to say what it counts. Rule 5 says to give those for a set of reviews as a whole, and for
+something the reviews read say that no count covers ("they still liked the food"), how many of them
+say it. Counting by hand is allowed there because nothing else can: the tags don't record it, and the
+lists are short.
+
+**The checks.** Each fix was compared with the old check over every saved report (702 answers):
+- **Majority:** a whole is never a share. In "137 of the 698 Desserts reviews (20%), and 115 of those
+  137 are positive", the "20" of "(20%)" began a wide match that took "115 of those" and hid "115 of
+  those 137"; with shares ruled out, case 25's supported claim passes. "most among" and "most across"
+  mean the largest, not more than half (case 26). Two other fixes were tried and dropped: matching
+  overlapping counts and reaching two sentences on for "N …, and M of them" let other counts vouch for
+  real faults ("mostly about push notifications" passed on "10 of those 11", the negative ones among
+  them), losing 19 true flags; case 16's flag (its count two sentences on) stays as a known false one.
+- **Years:** a figure for a span skips a year the sentence excepts ("30–36% in every year …, apart
+  from 29% in 2012"), which has its own figure (case 5).
+Over the saved reports the fixed checks drop exactly the three false flags of the v18 run, and no
+true one.
+
 Not evaluated yet.

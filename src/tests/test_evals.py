@@ -607,3 +607,27 @@ def test_self_corrections_and_list_counts_are_flagged():
     # "Three" over two items is flagged; "two" over two is not, nor a count inside the sentence, a
     # count of reviews whose points are listed, or a year.
     assert list_count_mismatches(answer) == ["says 3, lists 2: 'Three small emerging topics also rate low:'"]
+
+
+def test_majority_and_years_checks_read_exceptions_largest_and_shares():
+    import json
+
+    from chat_questions import misread_years, unsupported_majorities
+
+    # A share is never the whole a count is part of, so the real count is found.
+    answer = (
+        "The cake is the dessert named most often, and most of those reviews are positive. "
+        "It comes up in 137 of the 698 Desserts reviews (20%), and 115 of those 137 are positive."
+    )
+    assert unsupported_majorities(answer, []) == []
+    # "most among" is the largest, not more than half.
+    assert unsupported_majorities("The cake came up most among desserts in 2021.", []) == []
+    assert unsupported_majorities("Reviewers mostly like the desserts.", []) != []
+
+    trend = json.dumps({
+        "columns": ["period_start", "negative_share_of_its_reviews"],
+        "rows": [[f"{year}-01-01", "29%" if year == 2012 else "33%"] for year in range(2010, 2018)],
+    })
+    # The year excepted has its own figure, which the span's band doesn't cover.
+    assert misread_years("2010–2017: 30–36% in every year, apart from 29% in 2012.", [trend]) == []
+    assert misread_years("2010–2017: 30–36% in every year.", [trend]) != []
