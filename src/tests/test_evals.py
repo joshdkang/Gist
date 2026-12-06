@@ -496,3 +496,64 @@ def test_miscounted_checks_a_theme_s_reviews_by_sentiment():
     # A sentence naming no sentiment isn't checked against these counts.
     assert miscounted("I read 6 of the 8 closely.", [read]) == []
 
+
+
+def test_item_topics_parse_and_score_against_a_judgement():
+    from items import TOPIC, Labelled, score_pairs, shared_pairs
+
+    cell = "smoked ham hock with red beans, rice and pickled peppers (positive), dessert (neutral)"
+    assert TOPIC.findall(cell) == [
+        ("smoked ham hock with red beans, rice and pickled peppers", "positive"), ("dessert", "neutral"),
+    ]
+    key = {
+        (1, "Desserts"): [Labelled("lemon tart", "positive"), Labelled("dessert", "positive")],
+        (1, "Service"): [Labelled("hostess", "negative")],
+        (2, "Desserts"): [Labelled("sorbet", "positive")],
+    }
+    report = {
+        "themes": [{"name": "Desserts", "description": "Desserts."}, {"name": "Service", "description": "Staff."}],
+        "reviews_extracted": [
+            {"review_id": 1, "text": "Tart good, dessert menu fine, hostess rude.", "failed": False, "themes": {
+                "Desserts": [{"name": "lemon tart", "sentiment": "positive"}, {"name": "menu", "sentiment": "neutral"}],
+                "Service": [],
+                "Drinks": [{"name": "gin", "sentiment": "positive"}],  # not in the key: not scored
+            }},
+            {"review_id": 2, "text": "Sorbet was icy.", "failed": False, "themes": {
+                "Desserts": [{"name": "sorbet", "sentiment": "negative"}],
+            }},
+        ],
+    }
+    pairs, texts = shared_pairs(report, key)
+    assert [(pair.review_id, pair.theme) for pair in pairs] == [(1, "Desserts"), (1, "Service"), (2, "Desserts")]
+    assert set(texts) == {1, 2}
+    judgements = {
+        1: {"topics": [{"topic": 1, "general": False, "item": 1}, {"topic": 2, "general": True, "item": None}],
+            "items": [{"item": 1, "valid": True, "reason": None}, {"item": 2, "valid": False, "reason": "restates the theme"}]},
+        2: {"topics": [{"topic": 1, "general": False, "item": None}], "items": []},
+        3: {"topics": [{"topic": 1, "general": False, "item": 1}], "items": [{"item": 1, "valid": True, "reason": None}]},
+    }
+    result = score_pairs("report", 1, pairs, judgements)
+    assert (result.labelled_items, result.general_topics, result.found) == (3, 1, 2)
+    assert (result.extracted, result.valid, result.matched) == (3, 2, 2)
+    assert result.sentiment == {("positive", "positive"): 1, ("positive", "negative"): 1}
+    assert result.misses == ["review 1, Service: hostess (negative); extracted: none"]
+    assert result.reasons == {"restates the theme": 1}
+
+
+def test_extracted_item_names_are_cleaned():
+    from types import SimpleNamespace
+
+    from extract_items import ItemMention, clean_items
+
+    theme = SimpleNamespace(name="Desserts")
+    items = [
+        ItemMention(name="  lemon   tart ", sentiment="positive"),
+        ItemMention(name="Lemon tarts", sentiment="negative"),  # the same item again
+        ItemMention(name="dessert", sentiment="positive"),  # the theme itself
+        ItemMention(name="", sentiment="neutral"),
+        ItemMention(name="x" * 61, sentiment="neutral"),
+        ItemMention(name="sorbet", sentiment="mixed"),
+    ]
+    assert [(item.name, item.sentiment) for item in clean_items(items, theme)] == [
+        ("lemon tart", "positive"), ("sorbet", "mixed"),
+    ]

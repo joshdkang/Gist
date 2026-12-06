@@ -35,7 +35,8 @@ def is_analysis_run():
     unsaved_step = exists().where(RunStep.run_id == AnalysisRun.id, RunStep.outcome.in_(UNSAVED_OUTCOMES))
     return or_(
         AnalysisRun.type == RunType.ANALYZE,
-        and_(AnalysisRun.type != RunType.CONSOLIDATE, not_(unsaved_step)),
+        # A script's item extraction adds detail below the themes; it isn't an analysis of the entity.
+        and_(AnalysisRun.type.not_in([RunType.CONSOLIDATE, RunType.ITEMS]), not_(unsaved_step)),
     )
 
 

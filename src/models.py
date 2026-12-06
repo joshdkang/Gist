@@ -36,6 +36,7 @@ class RunType(enum.StrEnum):
     CLASSIFY = "classify"
     CONSOLIDATE = "consolidate"
     EMBED = "embed"
+    ITEMS = "items"
 
 
 class RunStatus(enum.StrEnum):
@@ -52,6 +53,8 @@ class StepKind(enum.StrEnum):
     CONSOLIDATE = "consolidate"  # group overlapping candidates
     CONFIRM = "confirm"          # check the first themes against the classification and demote the ones too few reviews raise
     PROMOTE = "promote"          # describe candidates and make the ones enough reviews raise discovered themes
+    ITEMS = "items"              # list the items each review names under each established theme (extract_items.py)
+    GROUP_ITEMS = "group items"  # merge a theme's item names that mean one item
 
 
 class StepStatus(enum.StrEnum):

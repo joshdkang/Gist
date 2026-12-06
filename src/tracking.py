@@ -34,6 +34,8 @@ RUN_TYPE_FOR_STEP = {
     StepKind.CONSOLIDATE: RunType.CONSOLIDATE,
     StepKind.CONFIRM: RunType.ANALYZE,
     StepKind.PROMOTE: RunType.ANALYZE,
+    StepKind.ITEMS: RunType.ITEMS,
+    StepKind.GROUP_ITEMS: RunType.ITEMS,
 }
 
 # Steps with these outcomes produced something to look at but changed nothing, so they don't count as
