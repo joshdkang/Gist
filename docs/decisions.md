@@ -3197,3 +3197,22 @@ didn't, so it flagged "far older than today's date (2026-12-06)" as a date in no
 correction removed the remark. The check now gets the question's date (`check_message`'s `today`;
 the offline scorer uses the date its report is named for). Not evaluated separately: it adds one line
 to the check's input.
+
+**Eval on verification v3 (`chat_eval_20261206_152559.json`, $0.88, 14 corrected;
+`chat_eval_20261206_153353.json`, $0.80, 11 corrected; median 15 seconds an answer).** Every correction
+read against its draft:
+- **24 of the 25 fixed a real fault, none made an answer worse.** Among them, faults the eval's checks
+  never flagged: "went from 17% to 39% (+22 pts)" for a share that fell from 39% to 17% (and a second
+  theme the same way, both now "fell"); "no theme's share … changed by a statistically significant
+  amount" when two had (now named); "Wood-fired oysters and Cocktails and drinks are the highest" below
+  Short rib and Desserts; "Most of those are neutral (154)" of 342; "The live stream is not a recent
+  problem" with 17 recent reviews; "Counts are … out of 1,725 reviews" for counts out of each theme's;
+  "The hummingbird cake gets the weakest response" above peanut butter pie in both runs; "Bartenders are
+  the most-named role" when servers, waiters and waitresses are named more (now "more than any other
+  named item"); a top-complaints list missing Editorial bias and trust; and the reviews read stated for
+  larger sets, now counted and cited ("4 of those 6 negative reviews also praise the food", "Of the 8
+  reviews I read, 2 say …").
+- **The one false flag** was the item count check's known one ("316 of 350" read against the items),
+  and the correction left the answer unchanged.
+- **No date false alarm**, and no caveat lost: `changed_unasked` listed 8 sentences, all rewritten with
+  the corrected one beside them ("They call it" became "Two call it" once 6 became 8).
