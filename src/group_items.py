@@ -31,9 +31,8 @@ from models import AnalysisRun, Entity, ReviewItem, StepKind, Theme, ThemeItem
 from tracking import begin_step, set_step_outcome
 
 MODEL = discover.MODEL  # Sonnet, as consolidation
-PROMPT_VERSION = 2  # see docs/decisions.md
+PROMPT_VERSION = 3  # see docs/decisions.md
 MIN_NEW_NAMES = 10  # names never grouped that make a theme due in the worker
-MAX_NAMES_SHOWN = 400  # the most common; a longer tail waits for a later grouping
 CONCURRENCY = 3  # requests in flight at once
 MAX_OUTPUT_TOKENS = 16000
 MAX_ATTEMPTS = 2
@@ -53,9 +52,12 @@ You get the theme's item names, numbered, each with how many reviews gave it. Do
    or a thing and one of its parts stay apart ("single room" and "double room", "screen" and "screen
    brightness", "night manager" and "duty manager"). When unsure, leave names apart.
 
-2. Mark the names that only name the theme itself, and put all of them in one group with
-   restates_theme true:
-   - the theme's subject in other words ("rooms" or "the room" under a theme about the rooms);
+2. Mark the names that only name the theme itself, the whole of it, and put all of them in one group
+   with restates_theme true. A name for one of several things a theme covers is an item, not a
+   restatement: it says which part of the theme a review is about. Under a theme about check-in and
+   checkout, "check-in" and "checkout" are items, and so are "receptionist" and "luggage storage";
+   only a name for the whole ("the arrival and departure process") restates it. Restatements are:
+   - the theme's whole subject in other words ("rooms" or "the room" under a theme about the rooms);
    - when the theme is about a group of people, any name for its members, whatever the word
      ("staff", "employees", "receptionists" or "desk clerks" under a theme about the front desk
      staff);
@@ -304,7 +306,9 @@ async def run_grouping(
     try:
         # Names are read first, on the one session; the requests then go out CONCURRENCY at a time,
         # and each grouping is applied as it comes back. Themes don't share names, so order is free.
-        theme_names = {theme_id: (await item_names(db, theme_id))[:MAX_NAMES_SHOWN] for theme_id in due}
+        # Every name, however rare: a name left out would never be grouped. The largest theme so far
+        # has 519 names, well within one request.
+        theme_names = {theme_id: await item_names(db, theme_id) for theme_id in due}
         semaphore = asyncio.Semaphore(CONCURRENCY)
 
         async def one(theme_id: int) -> tuple[int, Grouping | None]:
