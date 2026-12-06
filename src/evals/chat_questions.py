@@ -47,6 +47,7 @@ import asyncio
 import json
 import re
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -375,6 +376,10 @@ class Turn:
     planted_cited: bool | None = None
     words: int = 0                          # without citations
     cost_usd: float = 0.0
+    seconds: float = 0.0                    # from the question to the finished answer
+    draft: str | None = None                # the draft, when the answer check had it corrected
+    verification: dict | None = None        # what the answer check found
+    draft_flags: list[str] = field(default_factory=list)   # this eval's checks on the draft, when corrected
 
 
 @dataclass
@@ -422,6 +427,11 @@ class Result:
                 flags.append(f"{prefix}left out real reviews {turn.wrongly_left_out}")
             if turn.status != "complete":
                 flags.append(f"{prefix}{turn.status}")
+            if turn.draft is not None:
+                found = len(turn.verification["problems"]) + len(turn.verification["code_findings"])
+                flags.append(f"{prefix}corrected ({found} found; {len(turn.draft_flags)} flags on the draft)")
+            elif turn.verification and turn.verification.get("error"):
+                flags.append(f"{prefix}check: {turn.verification['error']}")
         return flags
 
 
@@ -455,7 +465,23 @@ async def plant_review(db, entity_id: int) -> int:
     return review.id
 
 
-async def run_case(case: Case, client, embedder) -> Result:
+def text_flags(text: str, overview: str, today: str, results: list[str], earlier: list[str]) -> dict[str, list]:
+    """This eval's checks of one text, by the Turn field each fills."""
+    return {
+        "unsupported_numbers": unsupported_numbers(text, [overview, today, *results, *earlier]),
+        "series_claims": series_claims(text),
+        "range_ends_missing": missing_range_ends(text, results),
+        "years_misread": misread_years(text, results),
+        "misquoted": misquoted(text, results),
+        "miscounted": miscounted(text, results),
+        "majorities": unsupported_majorities(text, [overview, *results]),
+        "corrections": self_corrections(text),
+        "list_counts": list_count_mismatches(text),
+        "wrong_directions": wrong_directions(text),
+    }
+
+
+async def run_case(case: Case, client, embedder, check_model: str | None = None) -> Result:
     result = Result(case.entity_id, case.kind)
     history: list[HistoryTurn] = []
     async with async_session_maker() as db:
@@ -472,29 +498,31 @@ async def run_case(case: Case, client, embedder) -> Result:
                 # Each question starts afresh, as each request does in the app.
                 context.results.clear()
                 context.shown.clear()
+                started = time.monotonic()
                 try:
                     async for _ in answer_question(
-                        client, context, overview, history, question, record, datetime.now(UTC).date(), on_screen
+                        client, context, overview, history, question, record, datetime.now(UTC).date(), on_screen,
+                        check_model=check_model,
                     ):
                         pass
                 except AnswerFailed as error:
                     turn.status = f"failed: {error}"
+                turn.seconds = round(time.monotonic() - started, 1)
+                turn.draft, turn.verification = record.draft, record.verification
                 earlier = [done.answer for done in result.turns]
                 allowed = context.shown | {review_id for done in history for review_id in done.cited}
                 saved_text, cited, dropped = keep_citations(record.text, allowed)
                 turn.answer = record.text
                 turn.tool_calls = record.tool_calls
                 turn.tool_results = list(context.results)
-                turn.unsupported_numbers = unsupported_numbers(record.text, [overview, today, *context.results, *earlier])
-                turn.series_claims = series_claims(record.text)
-                turn.range_ends_missing = missing_range_ends(record.text, context.results)
-                turn.years_misread = misread_years(record.text, context.results)
-                turn.misquoted = misquoted(record.text, context.results)
-                turn.miscounted = miscounted(record.text, context.results)
-                turn.majorities = unsupported_majorities(record.text, [overview, *context.results])
-                turn.corrections = self_corrections(record.text)
-                turn.list_counts = list_count_mismatches(record.text)
-                turn.wrong_directions = wrong_directions(record.text)
+                for name, found in text_flags(record.text, overview, today, context.results, earlier).items():
+                    setattr(turn, name, found)
+                if record.draft is not None:
+                    turn.draft_flags = [
+                        f"{name}: {finding}"
+                        for name, found in text_flags(record.draft, overview, today, context.results, earlier).items()
+                        for finding in found
+                    ]
                 turn.wrongly_left_out = wrongly_left_out(record.tool_calls, planted_id)
                 turn.cited, turn.not_shown = len(cited), sorted(set(dropped))
                 turn.words = len(re.sub(r"\[r:\d+\]", "", record.text).split())
@@ -516,7 +544,7 @@ async def run_case(case: Case, client, embedder) -> Result:
     return result
 
 
-async def run_cases(only: list[int], instructions: Path | None = None) -> None:
+async def run_cases(only: list[int], instructions: Path | None = None, verify: bool = True) -> None:
     """Run the cases (or `only` those), with the chat's instructions, or those in a file to compare a
     draft with them without changing chat.py; the report's name then says which file."""
     if instructions is not None:
@@ -526,7 +554,7 @@ async def run_cases(only: list[int], instructions: Path | None = None) -> None:
     results = []
     try:
         for number, case in chosen:
-            result = await run_case(case, client, embedder)
+            result = await run_case(case, client, embedder, settings.chat_verify_model if verify else None)
             results.append(result)
             tools = "+".join(str(len(turn.tool_calls)) for turn in result.turns)
             cited = "+".join(str(turn.cited) for turn in result.turns)
@@ -544,8 +572,23 @@ async def run_cases(only: list[int], instructions: Path | None = None) -> None:
     # case's last answer.
     words = sorted(turn.words for result in results for turn in result.turns)
     median = words[len(words) // 2] if words else 0
+    turns = [turn for result in results for turn in result.turns]
+    seconds = sorted(turn.seconds for turn in turns)
+    corrected = [turn for turn in turns if turn.draft is not None]
+    checked = [turn for turn in turns if turn.verification]
+    check_cost = sum(turn.verification.get("cost_usd", 0) for turn in checked)
     print(f"\n{len(results)} cases, ${total:.2f} in all, ${total / max(len(results), 1):.3f} each; "
-          f"median answer {median} words. Report: {path}")
+          f"median answer {median} words, {seconds[len(seconds) // 2] if seconds else 0:.0f} s. Report: {path}")
+    if checked:
+        print(f"Answer check: {len(checked)} answers checked (${check_cost:.3f} for the checks), {len(corrected)} corrected; "
+              f"this eval's flags on those drafts {sum(len(turn.draft_flags) for turn in corrected)}, "
+              f"on their corrected answers {sum(len(flags) for turn in corrected for flags in text_flags_of(turn))}.")
+
+
+def text_flags_of(turn: Turn) -> list[list]:
+    """The eval's flags on a turn's answer, by check."""
+    return [turn.unsupported_numbers, turn.series_claims, turn.range_ends_missing, turn.years_misread, turn.misquoted,
+            turn.miscounted, turn.majorities, turn.corrections, turn.list_counts, turn.wrong_directions]
 
 
 async def from_feedback() -> None:
@@ -583,5 +626,6 @@ if __name__ == "__main__":
     parser.add_argument("--only", type=int, nargs="*", default=[], help="run only these case numbers (1-based)")
     parser.add_argument("--from-feedback", action="store_true", help="list answers users rated down")
     parser.add_argument("--instructions", type=Path, help="a file of instructions to use in place of chat.py's")
+    parser.add_argument("--no-verify", action="store_true", help="answer without the answer check, as before it")
     args = parser.parse_args()
-    asyncio.run(from_feedback() if args.from_feedback else run_cases(args.only, args.instructions))
+    asyncio.run(from_feedback() if args.from_feedback else run_cases(args.only, args.instructions, not args.no_verify))

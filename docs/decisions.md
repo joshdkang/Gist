@@ -3108,3 +3108,35 @@ message; if the correction fails, what it streamed is discarded and the draft sh
 both, as it clears the text. The check's cost is in `cost_usd`, so the daily spend ceiling counts it.
 Tested with the scripted client: a clean draft shown whole, a faulty one corrected (the code check's
 finding reaching the correction too), a failed check and a failed correction both showing the draft.
+
+**Phase 4: two full eval runs with the check (`chat_eval_20261206_141212.json`, $0.81;
+`chat_eval_20261206_141927.json`, $0.76; v21 without it: $0.69 and $0.47).** All 29 answers in each
+run were checked (about $0.045 a run for Haiku); 11 and 9 drafts had problems and went to the
+correction. Answers took a median of 14 seconds from question to finished answer (the longest 28).
+Every correction was read against its draft:
+- **17 real faults corrected**, among them the kinds no rule stopped: "The largest moves in share"
+  over a list missing the two largest (case 2, both runs, now with them); "the period includes the
+  pandemic" (removed); "Reviewers name these problems most often" without audio (15 reviews; added);
+  "a free app" (not in the sources; removed); "Themes with the most negative reviews" missing
+  Atmosphere and noise's 176 (added); "Ten other desserts" when the tool lists eleven; "Smaller themes
+  also lean negative" beside Editorial bias and trust, which leans positive; "usually about the food"
+  on the overall sentiment count (now the count alone); "Pacing is the most negative item by share"
+  when order taking and check are 100%; "Service has not changed much" against a share that rose from
+  49% to 63%; "one of 3 reviews" for 2; a list of the most-raised themes missing a tie; "fell from 13%
+  to 16%" (now "rose", and the negative share's range given); "the dessert people name most and like
+  most" when it is fifth by share; Interface design "more divided than the others" when two themes are
+  more evenly split.
+- **3 false alarms left unchanged by the correction**, as intended: a list's counts the check took
+  from the first list when the answer rightly used the second (case 10, the injection case); a search
+  described as sorted by lowest rating, which it was; and two code findings on a correct series (a
+  "2017–2019 … 24%, then 22%, then 19%" chain the years check misread, and a high the answer gave).
+- **1 debatable:** "Explicit 'battery drain' wording appears in 8 of 1,725 reviews" (the check thought
+  the 8 were the theme's reviews; they are the search's) became "A search for battery drain finds 8",
+  and the correction also dropped the next sentence, a caveat ("I didn't count how often it comes up
+  in other wording"), which it was told to keep.
+- **Not caught:** "The newest reviews lean negative, mostly about price" (run 2, case 10); the eval's
+  other majority flags are claims the overview supports (case 11's "mostly about problems").
+
+The eval's own flags on the corrected drafts against their answers (6 to 5, 9 to 7) say little: they
+are mostly its weak majority and series flags. Reading the corrections is the measure: 17 of 21
+corrections fixed a real fault, none made an answer wrong, one lost a caveat.
