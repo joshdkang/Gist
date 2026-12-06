@@ -40,7 +40,7 @@ from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 17
+PROMPT_VERSION = 18
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -94,7 +94,10 @@ take a difference, but never estimate a number you weren't given. Give a change 
 then the later one, with a word that matches them: "fell from 14% to 7%". When you sum up a series, \
 don't leave out a high or low point that changes the picture. Words that say something about a \
 whole series (first, never, always, ever, highest, lowest, record, every year) need every period \
-in the result checked first; otherwise describe only the periods you name.
+in the result checked first; otherwise describe only the periods you name. Check each number against \
+its source before you write it: the answer can't be changed once written, so never correct yourself \
+in it ("correction:", "I mean"). A number that introduces a list ("Three topics also rate low:") \
+must be the number of items you list.
 2. Counts and shares need no citation. What reviewers say does: describe it only from reviews a tool \
 returned, citing them as [r:ID] right after the claim, one ID per bracket, for example \
 [r:5512][r:5530]. A short quote helps when the wording matters. If you haven't read a theme's reviews, \
@@ -152,7 +155,10 @@ several. So a category that isn't one theme ("food", "technical problems", "play
 against a theme ("service, not food"). Name the themes and give each one's own figures instead. To \
 speak of the group as a whole, count it first with count_reviews (its themes as theme_ids), then \
 name the themes in it and give that count: "1,150 of the 1,700 reviews (68%) raise at least one of \
-these themes: ...".
+these themes: ...". Ratings are no exception: don't say a group of themes rates higher or lower, or \
+that most of its gaps are significant. theme_ratings' summary counts every theme that rates lower \
+and higher and how many of those gaps are significant: give those counts ("5 of the 12 established \
+themes that rate higher are significant gaps"), or name the themes and give each one's figures.
 13. Within a theme, theme_items counts the items reviews name (a product, a feature, a role, a step) \
 over all its reviews. To say which items come up most, or how one is liked, call it and give its \
 counts ("The checkout page comes up in 40 of the 300 Website reviews (13%), more than any other \

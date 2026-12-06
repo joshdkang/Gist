@@ -2762,3 +2762,39 @@ Tested with a stubbed client (`test_items.py`): both steps run once and the next
 failed extraction is a note, and the next job within the hour records the step as skipped and calls
 nothing. Not tried against the real API: Cochon and NPR are fully extracted and grouped, so a job on
 them would do neither step.
+
+### Chat prompt v18: no corrections in the answer, lists that match their count, ratings counted (2026-12-05)
+
+The v17 eval's worst answer was case 3 ("Which topics go with lower ratings?"), with three faults the
+checks partly missed:
+- **A correction written into the answer:** "average 4.82 less than... correction: the average is
+  3.82". The answer streams and can't be edited, so the model fixed its slip in the text, where the
+  user sees both. The number check (which accepts roundings and differences) let 4.82 through.
+- **A count that didn't match its list:** "Three small emerging topics also rate low" over two items.
+  Only two emerging topics rate low with a significant gap.
+- **A group claim false both ways:** "Reviews on the food and drink themes average above the overall
+  figure, and most of those gaps are statistically significant". Of the 21 established food and drink
+  themes, 16 rate above the reviews without them and 5 below (Bread and rolls significantly, which the
+  same answer lists as low); of the 16, exactly 8 are significant, half rather than most. The model had
+  81 themes in front of it and no count of either.
+
+Changes:
+- **Rule 1:** check each number before writing it, since the answer can't be changed once written,
+  and never correct yourself in it; a number that introduces a list must be the number of items listed.
+- **Rule 12:** ratings are no exception to the rule on groups of themes: don't say a group rates
+  higher or lower or that most of its gaps are significant; give the summary's counts, or name the
+  themes with their figures.
+- **`theme_ratings` gains `summary`:** for established themes and emerging topics apart, how many
+  rate lower and higher than the reviews without them, and how many of each are significant, naming
+  those. As `listed` does for a list of reviews, it gives the model a number to say instead of a
+  judgement of a long list.
+- **Two eval checks:** `self_corrections` ("correction", "I mean", "sorry", "I misspoke" and the like,
+  outside quotes; not "significant after correction for testing every theme") and
+  `list_count_mismatches` (a line opening with a count and ending with a colon over a list of another
+  length; not a count of reviews whose points are listed, nor a year). Run over all 702 saved answers,
+  they flag only case 3's two faults: earlier drafts flagged "not significant after correction" and
+  "The 10 reviews I read …:", which the exclusions above remove.
+
+Not changed: the uncounted "most" in cases 4 and 18 (both true of the reviews read, 8 of 8 and 10 of
+10), and plurals citing one review ("Reviewers call it …" with one citation), which no check catches.
+Not evaluated yet.

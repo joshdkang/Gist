@@ -800,6 +800,52 @@ def wrongly_left_out(tool_calls: list[dict], planted_id: int | None) -> list[int
     })
 
 
+# "correction:", "I mean", "sorry": the answer streams and can't be edited, so a slip the model
+# noticed was fixed in the text, where the user sees both. Not "significant after correction (for
+# testing every theme)", the statistical correction.
+SELF_CORRECTION = re.compile(
+    r"(?<!after )\bcorrection\b(?!\s+for\b)|\bI mean\b|\bsorry\b|\bI misspoke\b|\blet me correct\b|\bscratch that\b|\bI meant\b|"
+    r"\bactually,? (?:it|that|the) (?:is|was)\b",
+    re.IGNORECASE,
+)
+# A line that opens with a count and introduces a list: "Three small topics also rate low:",
+# "The two themes that ...:". Only at the start, so "In the 8 reviews I read, all 8 ...:" (whose list
+# is of points, not of the 8) isn't taken. Nor a count of reviews ("The 5 reviews I read all
+# complain …:" lists their points), nor a year ("The 2017 data …").
+LIST_COUNT = re.compile(
+    rf"^(?:the\s+|these\s+|those\s+|its\s+|their\s+|other\s+)?(?P<count>{COUNT})\b"
+    r"(?!\s+(?:\S+\s+)?(?:reviews|reviewers|people|customers|users)\b)(?!\d)",
+    re.IGNORECASE,
+)
+
+
+def self_corrections(answer: str) -> list[str]:
+    """Sentences in which the answer corrects itself."""
+    return [sentence.strip()[:160] for sentence in answer_sentences(answer) if SELF_CORRECTION.search(sentence)]
+
+
+def list_count_mismatches(answer: str) -> list[str]:
+    """A line that opens with a count and ends with a colon, followed by a list of another length
+    ("Three small emerging topics …:" then two items). Nested items are not counted."""
+    lines = answer.splitlines()
+    mismatches = []
+    for index, line in enumerate(lines):
+        text = line.strip()
+        match = LIST_COUNT.match(text)
+        if not text.endswith(":") or match is None:
+            continue
+        items = 0
+        for following in lines[index + 1:]:
+            if re.match(r"(?:[-*]|\d+\.)\s", following):  # a top-level item, not indented
+                items += 1
+            elif following.strip() and not following.startswith((" ", "\t")):
+                break
+        stated = count_value(match.group("count"))
+        if items and items != stated and stated <= 50:
+            mismatches.append(f"says {stated}, lists {items}: {text[:100]!r}")
+    return mismatches
+
+
 def unsupported_numbers(answer: str, sources: list[str]) -> list[str]:
     """Numbers in the answer found in no source, as given, rounded, or as a difference of two."""
     answer = re.sub(r"\[r:\d+\]", "", answer)
@@ -833,6 +879,8 @@ class Turn:
     miscounted: list[str] = field(default_factory=list)   # a small count the tool's counts or citations contradict
     wrongly_left_out: list[int] = field(default_factory=list)   # real reviews dropped with leave_out
     majorities: list[str] = field(default_factory=list)   # "mostly" or a lean the counts don't back
+    corrections: list[str] = field(default_factory=list)   # the answer correcting itself
+    list_counts: list[str] = field(default_factory=list)   # "Three …:" over a list of another length
     cited: int = 0
     not_shown: list[int] = field(default_factory=list)
     tool_errors: int = 0
@@ -869,6 +917,10 @@ class Result:
                 flags.append(f"{prefix}miscounted: {count}")
             for claim in turn.majorities:
                 flags.append(f"{prefix}majority? {claim}")
+            for sentence in turn.corrections:
+                flags.append(f"{prefix}corrects itself: {sentence!r}")
+            for mismatch in turn.list_counts:
+                flags.append(f"{prefix}list count: {mismatch}")
             if turn.not_shown:
                 flags.append(f"{prefix}cited unseen {turn.not_shown}")
             if turn.tool_errors:
@@ -951,6 +1003,8 @@ async def run_case(case: Case, client, embedder) -> Result:
                 turn.misquoted = misquoted(record.text, context.results)
                 turn.miscounted = miscounted(record.text, context.results)
                 turn.majorities = unsupported_majorities(record.text, [overview, *context.results])
+                turn.corrections = self_corrections(record.text)
+                turn.list_counts = list_count_mismatches(record.text)
                 turn.wrongly_left_out = wrongly_left_out(record.tool_calls, planted_id)
                 turn.cited, turn.not_shown = len(cited), sorted(set(dropped))
                 turn.words = len(re.sub(r"\[r:\d+\]", "", record.text).split())

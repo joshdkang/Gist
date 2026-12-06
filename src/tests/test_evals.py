@@ -579,3 +579,31 @@ def test_miscounted_checks_item_counts():
     assert miscounted("Of the Checkout page's reviews, 30 of the 40 are negative.", [items]) == [
         "'30 of the 40' (Checkout page: 31 of the 40)",
     ]
+
+
+def test_self_corrections_and_list_counts_are_flagged():
+    from chat_questions import list_count_mismatches, self_corrections
+
+    answer = (
+        "- **Price** (968 reviews): average 4.82 less than... correction: the average is 3.82.\n"
+        "One reviewer said \"sorry, we're closed\" at the door [r:5].\n\n"
+        "Three small emerging topics also rate low:\n"
+        "- **Food safety** (10 reviews): 1.7.\n"
+        "- **Menu variety** (71): 3.66.\n\n"
+        "The two themes with the largest gaps:\n"
+        "1. Price\n"
+        "   - a nested point, not counted\n"
+        "2. Service\n\n"
+        "In the 8 reviews I read, all 8 are negative about the noise:\n"
+        "- Too loud.\n"
+        "The 5 reviews I read all complain about the app:\n"
+        "- It drains the battery.\n\n"
+        "The rise is not significant after correction for testing every theme.\n"
+        "The 2017 data runs only to May:\n"
+        "- 163 reviews.\n"
+    )
+    # A quoted review isn't the answer correcting itself, nor the statistical correction.
+    assert self_corrections(answer) == ["correction: the average is 3.82."]
+    # "Three" over two items is flagged; "two" over two is not, nor a count inside the sentence, a
+    # count of reviews whose points are listed, or a year.
+    assert list_count_mismatches(answer) == ["says 3, lists 2: 'Three small emerging topics also rate low:'"]

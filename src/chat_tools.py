@@ -468,6 +468,26 @@ async def run_theme_changes(context: ToolContext, given: ThemeChangesInput) -> d
     }
 
 
+def ratings_summary(themes) -> dict[str, Any]:
+    """How many themes rate below and above the reviews that don't raise them, and how many of each
+    gap is significant (naming those), for established themes and emerging topics apart: counts to
+    give instead of a claim about the themes as a group."""
+    def side(group, lower: bool) -> dict[str, Any]:
+        chosen = [
+            theme for theme in group
+            if theme.average_without is not None and (theme.average_with < theme.average_without) == lower
+            and theme.average_with != theme.average_without
+        ]
+        significant = [theme.name for theme in chosen if theme.significant]
+        return {"themes": len(chosen), "significant": len(significant), "significant_names": significant}
+
+    summary = {}
+    for label, kind_is_candidate in (("established_themes", False), ("emerging_topics", True)):
+        group = [theme for theme in themes if (theme.kind == ThemeKind.CANDIDATE) == kind_is_candidate]
+        summary[label] = {"count": len(group), "rate_lower": side(group, True), "rate_higher": side(group, False)}
+    return summary
+
+
 async def run_theme_ratings(context: ToolContext, given: ThemeRatingsInput) -> dict[str, Any]:
     ratings = await list_theme_ratings(rating_scale=None, entity=context.entity, db=context.db)
     if ratings.scale is None:
@@ -475,6 +495,7 @@ async def run_theme_ratings(context: ToolContext, given: ThemeRatingsInput) -> d
     return {
         "scale": ratings.scale, "rated_reviews": ratings.rated_reviews,
         "average": round(ratings.average, 2) if ratings.average is not None else None,
+        "summary": ratings_summary(ratings.themes),
         "themes": [
             {
                 "id": theme.id, "name": theme.name, "emerging_topic": theme.kind == ThemeKind.CANDIDATE,
@@ -486,7 +507,11 @@ async def run_theme_ratings(context: ToolContext, given: ThemeRatingsInput) -> d
             }
             for theme in ratings.themes
         ],
-        "note": "effect_on_average: how far the theme's reviews move the overall average. An association, not a cause.",
+        "note": (
+            "effect_on_average: how far the theme's reviews move the overall average. An association, not a cause. "
+            "summary: how many themes' reviews rate lower or higher than the reviews without them, and how many of "
+            "those gaps are significant."
+        ),
     }
 
 
@@ -755,7 +780,8 @@ TOOLS = [
         "theme_ratings", "Comparing ratings by theme",
         "For each theme, the average rating of the reviews that raise it against the reviews that don't, "
         "its effect on the overall average, and whether the difference is statistically significant, corrected for testing every theme "
-        "(the significant field decides; the p-value alone doesn't). Most negative effect first.",
+        "(the significant field decides; the p-value alone doesn't). Most negative effect first. A summary counts "
+        "the themes that rate lower and higher, and how many of those gaps are significant.",
         ThemeRatingsInput, run_theme_ratings,
     ),
     Tool(

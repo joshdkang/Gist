@@ -316,6 +316,14 @@ async def test_the_tools_return_the_pages_numbers(call, seeded, chat_setup):
     assert sum(row[1] for row in trend["rows"]) == 15   # Parking with Valet merged in
     assert "share_of_period_range" in trend and "negative_share_range" in trend
     assert ratings["rated_reviews"] == 40
+    # The summary counts each side's themes and significant gaps, as the list gives them.
+    for label, candidate in (("established_themes", False), ("emerging_topics", True)):
+        group = [theme for theme in ratings["themes"] if theme["emerging_topic"] == candidate]
+        side = ratings["summary"][label]
+        assert side["count"] == len(group)
+        lower = [theme for theme in group if theme["average_without"] is not None and theme["average_with"] < theme["average_without"]]
+        assert side["rate_lower"]["significant_names"] == [theme["name"] for theme in lower if theme["significant"]]
+        assert side["rate_lower"]["themes"] + side["rate_higher"]["themes"] <= len(group)
     # Meaning search without an embedder falls back to words, and says so.
     assert "note" in search and len(search["reviews"]) == 3
     assert all("Price" in review["themes"] for review in search["reviews"])
