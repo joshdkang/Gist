@@ -36,7 +36,9 @@ from routers.themes import (
     list_theme_changes,
     list_theme_ratings,
     list_theme_reviews,
+    list_theme_items,
     list_themes,
+    read_item_trend,
     read_theme_trend,
 )
 from schemas import SentimentCounts, ThemeSummary
@@ -48,6 +50,8 @@ MAX_REVIEWS = 10         # per call of a review tool
 MAX_PERIODS_LISTED = 40  # the latest periods a changes or count result lists
 MAX_THEMES_COUNTED = 12  # the themes a count result lists, most reviews first
 MAX_THEMES_CHOSEN = 30   # the themes count_reviews can count as a group
+MAX_ITEMS_LISTED = 40    # the most items a theme_items result lists
+THEME_ITSELF_NAMES = 8   # the names of the theme itself a theme_items result lists
 MIN_RANGE_REVIEWS = 20   # a period with fewer reviews is left out of a series' range, and named
 
 
@@ -277,6 +281,10 @@ class ThemeTrendInput(BaseModel):
 class ThemeReviewsInput(BaseModel):
     theme_id: int
     sentiment: Sentiment | None = Field(None, description="Only reviews with this sentiment for the theme")
+    item_ids: list[int] = Field(
+        default_factory=list, max_length=MAX_ITEMS_LISTED,
+        description="Only reviews that name one of these items (ids from theme_items)",
+    )
     rating: list[str] = RATING_FIELD
     period: list[date] = PERIOD_FIELD
     interval: Interval | None = Field(None, description="The interval the periods are on; required with period")
@@ -284,6 +292,25 @@ class ThemeReviewsInput(BaseModel):
     search_mode: Mode = MODE_FIELD
     limit: int = Field(6, ge=1, le=MAX_REVIEWS)
     offset: int = Field(0, ge=0, description="Skip this many, to see more")
+
+
+class ThemeItemsInput(BaseModel):
+    theme_id: int
+    rating: list[str] = RATING_FIELD
+    period: list[date] = PERIOD_FIELD
+    interval: Interval | None = Field(None, description="The interval the periods are on; required with period")
+    q: str | None = SEARCH_FIELD
+    search_mode: Mode = MODE_FIELD
+    limit: int = Field(15, ge=1, le=MAX_ITEMS_LISTED, description="How many items to list, most reviews first")
+
+
+class ItemTrendInput(BaseModel):
+    theme_id: int
+    item_id: int = Field(description="An item's id from theme_items")
+    interval: Interval = Field(Interval.QUARTER, description="The length of each period")
+    rating: list[str] = RATING_FIELD
+    q: str | None = SEARCH_FIELD
+    search_mode: Mode = MODE_FIELD
 
 
 class ReviewSort(enum.StrEnum):
@@ -491,9 +518,75 @@ async def run_theme_trend(context: ToolContext, given: ThemeTrendInput) -> dict[
     }
 
 
+def item_row(item) -> dict[str, Any]:
+    return {
+        "id": item.id, "name": item.name, "reviews": item.review_count,
+        "share_of_theme_pct": percent(item.share), "sentiment": sentiments(item.sentiment),
+    }
+
+
+async def run_theme_items(context: ToolContext, given: ThemeItemsInput) -> dict[str, Any]:
+    listing = await list_theme_items(
+        theme_id=given.theme_id, period=starts(given.period),
+        interval=TrendInterval(given.interval.value) if given.interval else None,
+        **rating_filter_args(context, given.rating), **search_args(given.q, given.search_mode),
+        entity=context.entity, db=context.db, embedder=context.embedder,
+    )
+    result: dict[str, Any] = {
+        "theme_id": listing.theme_id,
+        "theme_reviews": listing.theme_reviews,
+        "filters": applied_filters(given),
+        "items": [item_row(item) for item in listing.items[:given.limit]],
+        "items_not_listed": max(0, len(listing.items) - given.limit),
+        "theme_itself": (
+            {**item_row(listing.theme_itself), "names": [
+                f"{name.name} ({name.review_count})" for name in listing.theme_itself_names[:THEME_ITSELF_NAMES]
+            ]}
+            if listing.theme_itself else None
+        ),
+        "note": "Each item counts the reviews that name it, once, and its share is of the theme's reviews; a review "
+                "can name several items, so items' counts can't be added. theme_itself counts the names that only "
+                "name the theme itself; it is not one of the theme's items.",
+    }
+    if listing.extracted_reviews < listing.theme_reviews:
+        result["coverage"] = (
+            f"Items have been read from {listing.extracted_reviews} of the {listing.theme_reviews} reviews so far; "
+            "the counts cover those."
+        )
+    return result
+
+
+async def run_item_trend(context: ToolContext, given: ItemTrendInput) -> dict[str, Any]:
+    trend = await read_item_trend(
+        theme_id=given.theme_id, item_id=given.item_id, interval=TrendInterval(given.interval.value),
+        **rating_filter_args(context, given.rating), **search_args(given.q, given.search_mode),
+        entity=context.entity, db=context.db, embedder=context.embedder,
+    )
+    return {
+        "theme_id": trend.theme_id, "item_id": trend.item_id, "item": trend.name, "interval": trend.interval,
+        "columns": [
+            "period_start", "item_reviews", "positive", "negative", "mixed", "neutral", "theme_reviews_in_period",
+            "share_of_theme", "negative_share_of_its_reviews",
+        ],
+        "rows": [
+            [day(point.period_start), point.sentiment.total, point.sentiment.positive, point.sentiment.negative,
+             point.sentiment.mixed, point.sentiment.neutral, point.period_reviews,
+             share_of(point.sentiment.total, point.period_reviews),
+             share_of(point.sentiment.negative, point.sentiment.total)]
+            for point in trend.points
+        ],
+        "share_of_theme_range": series_range(
+            [(day(point.period_start), point.sentiment.total, point.period_reviews) for point in trend.points]
+        ),
+        "negative_share_range": series_range(
+            [(day(point.period_start), point.sentiment.negative, point.sentiment.total) for point in trend.points]
+        ),
+    }
+
+
 async def run_theme_reviews(context: ToolContext, given: ThemeReviewsInput) -> dict[str, Any]:
     reviews = await list_theme_reviews(
-        theme_id=given.theme_id, sentiment=given.sentiment, period=starts(given.period),
+        theme_id=given.theme_id, sentiment=given.sentiment, item=given.item_ids, period=starts(given.period),
         interval=TrendInterval(given.interval.value) if given.interval else None,
         **rating_filter_args(context, given.rating), **search_args(given.q, given.search_mode),
         order=ReviewOrder.RELEVANCE, limit=given.limit, offset=given.offset,
@@ -504,7 +597,9 @@ async def run_theme_reviews(context: ToolContext, given: ThemeReviewsInput) -> d
         "listed": theme_listed_summary(reviews),
         "reviews": [
             {"id": review.id, "rating": review.rating, "date": day(review.review_date),
-             "sentiment": review.sentiment, "text": review_text(review.title, review.text)}
+             "sentiment": review.sentiment,
+             "items": [f"{item.name}: {item.sentiment}" for item in review.items if not item.theme_itself],
+             "text": review_text(review.title, review.text)}
             for review in reviews
         ],
         "order": "most typical of the theme first, mixing its sentiments in proportion",
@@ -671,10 +766,27 @@ TOOLS = [
     ),
     Tool(
         "theme_reviews", "Reading reviews",
-        "The reviews that raise one theme, most typical first, optionally one sentiment, ratings, periods or a search. "
-        "Use these to say what reviewers say about it, and cite them. `listed` counts the reviews returned: how many, "
-        "the dates they span, how many have each rating, and how many have each sentiment for the theme (by_sentiment).",
+        "The reviews that raise one theme, most typical first, optionally one sentiment, ratings, periods, a search, "
+        "or the items they name (item_ids from theme_items). Use these to say what reviewers say about it, and cite "
+        "them. Each review lists the items it names with its sentiment about each. `listed` counts the reviews "
+        "returned: how many, the dates they span, how many have each rating, and how many have each sentiment for "
+        "the theme (by_sentiment).",
         ThemeReviewsInput, run_theme_reviews,
+    ),
+    Tool(
+        "theme_items", "Counting items",
+        "The items within one theme, counted over all its reviews: the things or parts of its topic reviews name "
+        "(dishes, features, roles, steps), each with how many reviews name it, its share of the theme's reviews and "
+        "the reviews' sentiment about it, most reviews first. Takes the same filters as list_themes, so period gives "
+        "the items most named in a time period. Use it for which items come up most, or how one is liked; "
+        "theme_itself counts the names that only name the theme itself, apart from the items.",
+        ThemeItemsInput, run_theme_items,
+    ),
+    Tool(
+        "item_trend", "Reading an item's trend",
+        "One item's reviews per period by sentiment, with the theme's reviews in each period (for the item's share of "
+        "the theme), and the lowest and highest of each share over the periods with enough reviews.",
+        ItemTrendInput, run_item_trend,
     ),
     Tool(
         "search_reviews", "Searching reviews",

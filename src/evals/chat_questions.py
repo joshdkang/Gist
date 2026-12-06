@@ -7,7 +7,9 @@ The fixed questions cover Cochon (a restaurant) and NPR News (an app): an overvi
 between periods, ratings by theme, a topic that is not a theme (found by meaning), a trend, a rating
 filter, questions the data can't answer, a follow-up that needs the earlier turn, a request to
 ignore the instructions, a review carrying a prompt injection, what to fix first, questions asked
-with a theme's page on screen (one about it, one not), and counting a topic that isn't a theme. The planted review is added in a
+with a theme's page on screen (one about it, one not), counting a topic that isn't a theme, and
+the items within a theme (which desserts are liked most, which came up most in one year, which parts
+of an app draw the most complaints). The planted review is added in a
 transaction that is rolled back, so nothing is saved; nothing else is saved either, since the
 answers are produced by chat.answer_question directly, not through the API.
 
@@ -147,6 +149,9 @@ CASES = [
     Case(COCHON, "on screen, not asked about", ["What do people say about the desserts?"], page=ChatPage(
         view=ChatView.THEME, themes=[ChatPageTheme(id=10374)])),
     Case(NPR, "count a topic", ["How many reviews mention Radiolab, by year, and how are they rated?"]),
+    Case(COCHON, "items", ["Which desserts do people like most?"]),
+    Case(COCHON, "items in a period", ["Which desserts came up most in 2021?"]),
+    Case(NPR, "items", ["Which parts of the app do people complain about most?"]),
 ]
 
 # A comma is a thousands separator only before exactly three digits: tool results are compact JSON,
@@ -501,8 +506,10 @@ def count_value(text: str) -> int:
 def counted_sets(value: object) -> list[tuple[int, dict[str, set[int]]]]:
     """Every set of reviews a tool result counts by theme, as (how many reviews, {theme name: the
     counts it may be given}): the reviews a search listed (`listed`, each theme's total and its count
-    of each sentiment), the reviews count_reviews counted (`themes_they_raise`), and the reviews a
-    filtered theme list counted (`counted_reviews`, each theme's total and sentiments)."""
+    of each sentiment), the reviews count_reviews counted (`themes_they_raise`), the reviews a
+    filtered theme list counted (`counted_reviews`, each theme's total and sentiments), and a theme's
+    reviews theme_items counted by item (`theme_reviews`, each item's total and sentiments; and each
+    item's own reviews by sentiment, for "31 of its 40 reviews are negative")."""
     found = []
     if isinstance(value, dict):
         if isinstance(value.get("listed"), int) and isinstance(value.get("by_theme"), dict):
@@ -516,6 +523,12 @@ def counted_sets(value: object) -> list[tuple[int, dict[str, set[int]]]]:
                 theme["name"]: {theme["reviews"], *theme.get("sentiment", {}).values()}
                 for theme in value["themes"] if "name" in theme and "reviews" in theme
             }))
+        if isinstance(value.get("theme_reviews"), int) and isinstance(value.get("items"), list):
+            items = [*value["items"], *([value["theme_itself"]] if value.get("theme_itself") else [])]
+            found.append((value["theme_reviews"], {
+                item["name"]: {item["reviews"], *item.get("sentiment", {}).values()} for item in items
+            }))
+            found.extend((item["reviews"], {item["name"]: set(item.get("sentiment", {}).values())}) for item in items)
         for item in value.values():
             found.extend(counted_sets(item))
     elif isinstance(value, list):

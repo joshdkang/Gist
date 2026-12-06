@@ -2708,3 +2708,20 @@ as items: they cause no other problem.
 Grouping v1 showed a theme's 400 most common names, and every later grouping would have shown the same
 400, so the rarer names of the largest theme (Cocktails and drinks, 519) would never have been
 grouped. Every name is now sent; the largest list is well within one request.
+
+**Reading items, and chat prompt v17.** `GET .../themes/{id}/items` counts a theme's items on request
+from `review_items`, joined to the reviews for the theme list's filters, so the period filter gives
+the items most named in a time period ("Which desserts came up most in 2021?" is the pineapple
+upside-down cake, 9 of the 28 Desserts reviews that year). Each item counts the reviews naming any of
+its grouped names once, with their sentiments combined as a theme's are; its share is of the theme's
+reviews. The restating group is reported in `theme_itself`, with its names and counts, rather than
+ranked or dropped (Cochon's Host stand and wait times lists reservations 408, wait 200 and seating
+142, and "hostess" 151 under the theme itself). An item's trend, and a filter of a theme's reviews by
+item (each review listing the items it names), come with it. The chat gets `theme_items` and
+`item_trend`, and `theme_reviews` takes `item_ids`; v17's rule 13 says to answer which items come
+up most, or how one is liked, from `theme_items`' counts, never from the reviews read, that an item's
+share is of its theme's reviews, and that the theme itself is not one of its items. The eval gains
+three cases (Cochon "Which desserts do people like most?" and "Which desserts came up most in 2021?",
+NPR "Which parts of the app do people complain about most?"), and the small counts check reads
+`theme_items` results (an item's count of its theme's reviews, and its own reviews by sentiment).
+Not evaluated yet.

@@ -40,7 +40,7 @@ from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 16
+PROMPT_VERSION = 17
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -153,6 +153,12 @@ against a theme ("service, not food"). Name the themes and give each one's own f
 speak of the group as a whole, count it first with count_reviews (its themes as theme_ids), then \
 name the themes in it and give that count: "1,150 of the 1,700 reviews (68%) raise at least one of \
 these themes: ...".
+13. Within a theme, theme_items counts the items reviews name (a product, a feature, a role, a step) \
+over all its reviews. To say which items come up most, or how one is liked, call it and give its \
+counts ("The checkout page comes up in 40 of the 300 Website reviews (13%), more than any other \
+page; 31 of those 40 are negative"), never a judgement from the reviews you read, which are a few of \
+the theme's. An item's share is of its theme's reviews, not of all reviews. theme_itself is the \
+theme in other words, not one of its items: don't rank it among them.
 """
 
 

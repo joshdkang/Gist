@@ -560,3 +560,22 @@ def test_extracted_item_names_are_cleaned():
     assert [(item.name, item.sentiment) for item in clean_items(items, theme)] == [
         ("lemon tart", "positive"), ("sorbet", "mixed"),
     ]
+
+
+def test_miscounted_checks_item_counts():
+    import json
+
+    from chat_questions import miscounted
+
+    items = json.dumps({"theme_id": 1, "theme_reviews": 300, "items": [
+        {"id": 5, "name": "Checkout page", "reviews": 40, "share_of_theme_pct": "13%",
+         "sentiment": {"positive": 9, "negative": 31, "mixed": 0, "neutral": 0}},
+    ], "theme_itself": None})
+    assert miscounted("The Checkout page comes up in 40 of the 300 reviews.", [items]) == []
+    assert miscounted("The Checkout page comes up in 45 of the 300 reviews.", [items]) == [
+        "'45 of the 300' (Checkout page: 40 of the 300)",
+    ]
+    assert miscounted("Of the Checkout page's reviews, 31 of the 40 are negative.", [items]) == []
+    assert miscounted("Of the Checkout page's reviews, 30 of the 40 are negative.", [items]) == [
+        "'30 of the 40' (Checkout page: 31 of the 40)",
+    ]

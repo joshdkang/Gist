@@ -2,7 +2,9 @@
 
 A theme's numbers include every candidate merged into it (themes.merged_into_id), counted once per
 review. When a review carries several tags that map to the same theme, its sentiment for that theme
-is combined: see combine_sentiments.
+is combined: see combine_sentiments. Items within a theme (extract_items.py) are counted the same
+way: an item's numbers include every name grouping merged into it, once per review, with the review's
+sentiments about those names combined.
 """
 from collections import Counter
 from collections.abc import Iterable
@@ -10,8 +12,9 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from models import Review, ReviewTheme, Sentiment, Theme
+from models import ItemExtraction, Review, ReviewItem, ReviewTheme, Sentiment, Theme, ThemeItem
 
 
 def combine_sentiments(sentiments: Iterable[Sentiment | None]) -> Sentiment | None:
@@ -36,7 +39,7 @@ def per_review_theme_sentiment(entity_id: int, theme_id: int | None = None):
     root_id = func.coalesce(Theme.merged_into_id, Theme.id)
 
     def has(sentiment: Sentiment):
-        return func.coalesce(func.bool_or(ReviewTheme.sentiment == sentiment), False)
+        return sentiment_flag(ReviewTheme.sentiment, sentiment)
 
     query = (
         select(
@@ -54,14 +57,64 @@ def per_review_theme_sentiment(entity_id: int, theme_id: int | None = None):
     if theme_id is not None:
         query = query.where(root_id == theme_id)
     per_review = query.subquery()
-    combined = case(
+    return per_review, combined_sentiment(per_review)
+
+
+def sentiment_flag(column, sentiment: Sentiment):
+    """Whether any of a group's rows has this sentiment (an aggregate)."""
+    return func.coalesce(func.bool_or(column == sentiment), False)
+
+
+def combined_sentiment(per_review):
+    """combine_sentiments in SQL, over a subquery with positive, negative, mixed and neutral flags."""
+    return case(
         (per_review.c.mixed | (per_review.c.positive & per_review.c.negative), Sentiment.MIXED.value),
         (per_review.c.positive, Sentiment.POSITIVE.value),
         (per_review.c.negative, Sentiment.NEGATIVE.value),
         (per_review.c.neutral, Sentiment.NEUTRAL.value),
         else_=None,
     ).label("sentiment")
-    return per_review, combined
+
+
+def item_theme_root():
+    """An item's theme (aliased), followed to its root: a candidate merged after its items were
+    extracted counts under the theme it merged into."""
+    item_theme = aliased(Theme)
+    return item_theme, func.coalesce(item_theme.merged_into_id, item_theme.id)
+
+
+def per_review_item_sentiment(theme_id: int, match: ColumnElement[bool] | None = None):
+    """A subquery with one row per (review, item) under a theme, the item being the root of the
+    names grouping merged, with the review's combined sentiment about it, and whether the item only
+    names the theme itself; only reviews matching `match` (a condition on Review) when given."""
+    item_theme, theme_root = item_theme_root()
+    root = aliased(ThemeItem)
+    root_id = func.coalesce(ThemeItem.merged_into_id, ThemeItem.id)
+
+    def has(sentiment: Sentiment):
+        return sentiment_flag(ReviewItem.sentiment, sentiment)
+
+    query = (
+        select(
+            ReviewItem.review_id.label("review_id"),
+            root.id.label("item_id"),
+            root.name.label("name"),
+            root.restates_theme.label("restates_theme"),
+            has(Sentiment.POSITIVE).label("positive"),
+            has(Sentiment.NEGATIVE).label("negative"),
+            has(Sentiment.MIXED).label("mixed"),
+            has(Sentiment.NEUTRAL).label("neutral"),
+        )
+        .join(ThemeItem, ThemeItem.id == ReviewItem.item_id)
+        .join(root, root.id == root_id)
+        .join(item_theme, item_theme.id == ThemeItem.theme_id)
+        .where(theme_root == theme_id)
+        .group_by(ReviewItem.review_id, root.id, root.name, root.restates_theme)
+    )
+    if match is not None:
+        query = query.join(Review, Review.id == ReviewItem.review_id).where(match)
+    per_review = query.subquery()
+    return per_review, combined_sentiment(per_review)
 
 
 def _to_counter(rows) -> Counter[Sentiment | None]:
@@ -195,3 +248,88 @@ def classified_review_count_query(entity_id: int, match: ColumnElement[bool] | N
 async def classified_review_count(db: AsyncSession, entity_id: int) -> int:
     """Reviews with at least one tag."""
     return await db.scalar(select(classified_review_count_query(entity_id))) or 0
+
+
+async def item_sentiment_counts(
+    db: AsyncSession, theme_id: int, match: ColumnElement[bool] | None = None
+) -> list[tuple[int, str, bool, Counter[Sentiment | None]]]:
+    """Each item of a theme with its reviews by combined sentiment, under `match`: (item id, name,
+    whether it only names the theme, counts), most reviews first, then by name."""
+    per_review, combined = per_review_item_sentiment(theme_id, match)
+    rows = await db.execute(
+        select(per_review.c.item_id, per_review.c.name, per_review.c.restates_theme, combined, func.count())
+        .group_by(per_review.c.item_id, per_review.c.name, per_review.c.restates_theme, combined)
+    )
+    items: dict[int, tuple[str, bool, Counter[Sentiment | None]]] = {}
+    for item_id, name, restates, sentiment, count in rows.all():
+        items.setdefault(item_id, (name, restates, Counter()))[2][Sentiment(sentiment) if sentiment else None] += count
+    ranked = sorted(items.items(), key=lambda entry: (-sum(entry[1][2].values()), entry[1][0].lower()))
+    return [(item_id, name, restates, counts) for item_id, (name, restates, counts) in ranked]
+
+
+async def item_name_counts(
+    db: AsyncSession, root_id: int, match: ColumnElement[bool] | None = None
+) -> list[tuple[str, int]]:
+    """The names merged into an item (its own included), each with the reviews that give it, under
+    `match`, most first."""
+    reviews = func.count(func.distinct(ReviewItem.review_id))
+    query = (
+        select(ThemeItem.name, reviews)
+        .join(ReviewItem, ReviewItem.item_id == ThemeItem.id)
+        .where(func.coalesce(ThemeItem.merged_into_id, ThemeItem.id) == root_id)
+        .group_by(ThemeItem.name)
+        .order_by(reviews.desc(), ThemeItem.name)
+    )
+    if match is not None:
+        query = query.join(Review, Review.id == ReviewItem.review_id).where(match)
+    return [(name, count) for name, count in (await db.execute(query)).all()]
+
+
+async def theme_item_coverage(
+    db: AsyncSession, theme_id: int, entity_id: int, match: ColumnElement[bool] | None = None
+) -> tuple[int, int, int]:
+    """For a theme under `match`: (reviews that raise it, of those whose items have been extracted,
+    reviews that name at least one of its items), in one round trip."""
+    per_review, _ = per_review_theme_sentiment(entity_id, theme_id)
+    raising = select(per_review.c.review_id)
+    if match is not None:
+        raising = raising.join(Review, Review.id == per_review.c.review_id).where(match)
+    raising = raising.subquery()
+    extracted_theme, extracted_root = item_theme_root()
+    extracted = (
+        select(func.count(func.distinct(ItemExtraction.review_id)))
+        .join(extracted_theme, extracted_theme.id == ItemExtraction.theme_id)
+        .where(extracted_root == theme_id, ItemExtraction.review_id.in_(select(raising.c.review_id)))
+    )
+    items, _ = per_review_item_sentiment(theme_id, match)
+    row = (
+        await db.execute(
+            select(
+                select(func.count()).select_from(raising).scalar_subquery(),
+                extracted.scalar_subquery(),
+                select(func.count(func.distinct(items.c.review_id))).scalar_subquery(),
+            )
+        )
+    ).one()
+    return row[0], row[1], row[2]
+
+
+async def item_trend(
+    db: AsyncSession, theme_id: int, item_id: int, interval: str, match: ColumnElement[bool] | None = None
+) -> list[tuple[datetime, Counter[Sentiment | None]]]:
+    """An item's reviews per period by combined sentiment, oldest first, as theme_trend gives a
+    theme's."""
+    per_review, combined = per_review_item_sentiment(theme_id, match)
+    period = func.date_trunc(interval, Review.review_date).label("period")
+    rows = await db.execute(
+        select(period, combined, func.count())
+        .select_from(per_review)
+        .join(Review, Review.id == per_review.c.review_id)
+        .where(per_review.c.item_id == item_id, Review.review_date.is_not(None))
+        .group_by(period, combined)
+        .order_by(period)
+    )
+    trend: dict[datetime, list[tuple[str | None, int]]] = {}
+    for start, sentiment, count in rows.all():
+        trend.setdefault(start, []).append((sentiment, count))
+    return [(start, _to_counter(items)) for start, items in trend.items()]

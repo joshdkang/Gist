@@ -222,6 +222,9 @@ class ThemeReviewOut(BaseModel):
     rating: float | None
     review_date: datetime | None
     sentiment: Sentiment | None = Field(description="The review's combined sentiment for the theme")
+    items: list["ReviewItemOut"] = Field(
+        default_factory=list, description="The items the review names under the theme, each with its sentiment"
+    )
 
 
 class ReviewTag(BaseModel):
@@ -383,8 +386,58 @@ class ThemeTrend(BaseModel):
     points: list[TrendPoint]
 
 
-# ReviewFacets names RatingSummary, which is defined after it.
+class ItemName(BaseModel):
+    name: str
+    review_count: int
+
+
+class ItemSummary(BaseModel):
+    """An item within a theme (a group of names merged by grouping, counted under the name kept)."""
+    id: int
+    name: str
+    review_count: int = Field(description="Reviews that name the item (any of its names), each once")
+    share: float = Field(description="review_count as a fraction of the theme's reviews (theme_reviews)")
+    sentiment: SentimentCounts = Field(description="Those reviews by their combined sentiment about the item")
+
+
+class ThemeItemsOut(BaseModel):
+    theme_id: int
+    theme_reviews: int = Field(description="Reviews that raise the theme, under the filters: the denominator for shares")
+    extracted_reviews: int = Field(
+        description="Of those, the reviews whose items have been extracted; fewer than theme_reviews while extraction "
+        "is catching up, so counts cover only these"
+    )
+    reviews_with_items: int = Field(description="Reviews that name at least one item, the theme itself included")
+    items: list[ItemSummary] = Field(description="Most reviews first, then by name; the theme itself is not among them")
+    theme_itself: ItemSummary | None = Field(
+        description="Names that only name the theme itself (grouping's mark), counted on their own rather than ranked "
+        "among the items; the mark can be wrong for a theme with two subjects, so it is listed, not dropped"
+    )
+    theme_itself_names: list[ItemName] = Field(
+        description="The names in theme_itself, with the reviews giving each, most first"
+    )
+
+
+class ItemTrend(BaseModel):
+    theme_id: int
+    item_id: int
+    name: str
+    interval: str
+    points: list[TrendPoint] = Field(
+        description="The item's reviews per period by sentiment; period_reviews is the theme's reviews in the period"
+    )
+
+
+class ReviewItemOut(BaseModel):
+    id: int
+    name: str
+    sentiment: Sentiment
+    theme_itself: bool = Field(description="The name only names the theme itself")
+
+
+# ReviewFacets names RatingSummary, and ThemeReviewOut ReviewItemOut, which are defined after them.
 ReviewFacets.model_rebuild()
+ThemeReviewOut.model_rebuild()
 
 
 # --- chat ---------------------------------------------------------------------------------------

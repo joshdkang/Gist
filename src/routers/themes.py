@@ -1,6 +1,6 @@
 """Results for an entity: its themes with counts and sentiment, what changed between two periods,
-the reviews behind a theme, and a theme's trend over time. Read-only, so public entities are
-readable by anyone signed in."""
+the reviews behind a theme, a theme's trend over time, and the items within a theme (extract_items.py)
+with their own counts and trends. Read-only, so public entities are readable by anyone signed in."""
 import enum
 from collections import Counter
 import json
@@ -13,19 +13,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from access import get_readable_entity
 from database import get_db
-from models import Entity, Review, Sentiment, Theme, ThemeKind
+from models import Entity, Review, ReviewItem, Sentiment, Theme, ThemeItem, ThemeKind
 from rating_stats import parse_scale, rating_condition, rating_summary, theme_rating_moments
 from embeddings import Embedder, get_embedder
 from representative import theme_vector, typical_page
 from search import SearchMode, review_search
 from schemas import (
     GeneralSummary,
+    ItemName,
+    ItemSummary,
+    ItemTrend,
+    ReviewItemOut,
     SentimentCounts,
     PeriodCount,
     RatingSummary,
     ReviewPeriods,
     ThemeChange,
     ThemeChanges,
+    ThemeItemsOut,
     ThemeList,
     ThemeRatingImpact,
     ThemeRatings,
@@ -37,9 +42,15 @@ from schemas import (
 from significance import fisher_exact_p, significant_changes, welch_t_p
 from theme_stats import (
     classified_review_count_query,
+    item_name_counts,
+    item_sentiment_counts,
+    item_theme_root,
+    item_trend,
+    per_review_item_sentiment,
     per_review_theme_sentiment,
     period_review_counts,
     shift_period,
+    theme_item_coverage,
     theme_sentiment_counts_by,
     theme_trend,
 )
@@ -121,6 +132,29 @@ def both(*conditions: ColumnElement[bool] | None) -> ColumnElement[bool] | None:
     """The conditions given, all together, or None when none was given."""
     given = [condition for condition in conditions if condition is not None]
     return and_(*given) if given else None
+
+
+async def get_item(db: AsyncSession, theme: Theme, item_id: int) -> ThemeItem:
+    """The item a merged name points at, or the item itself. 404 for an item of another theme (an
+    item counts under its theme's root, so one saved under a candidate since merged into this theme
+    is this theme's)."""
+    item = await db.get(ThemeItem, item_id)
+    if item is not None and item.merged_into_id is not None:
+        item = await db.get(ThemeItem, item.merged_into_id)
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found.")
+    item_theme = await db.get(Theme, item.theme_id)
+    if (item_theme.merged_into_id or item_theme.id) != theme.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found.")
+    return item
+
+
+def item_summary(item_id: int, name: str, counts: Counter, theme_reviews: int) -> ItemSummary:
+    review_count = sum(counts.values())
+    return ItemSummary(
+        id=item_id, name=name, review_count=review_count,
+        share=review_count / theme_reviews if theme_reviews else 0.0, sentiment=sentiment_counts(counts),
+    )
 
 
 async def get_theme(db: AsyncSession, entity: Entity, theme_id: int) -> Theme:
@@ -442,10 +476,92 @@ async def list_theme_ratings(
     )
 
 
+@router.get("/{theme_id}/items", response_model=ThemeItemsOut)
+async def list_theme_items(
+    theme_id: int,
+    rating: list[str] = Query([], description=RATING_DESCRIPTION),
+    rating_scale: str | None = Query(None, description=RATING_SCALE_DESCRIPTION),
+    period: list[datetime] = Query([], description=PERIOD_DESCRIPTION),
+    interval: TrendInterval | None = Query(None, description=INTERVAL_DESCRIPTION),
+    q: str | None = Query(None, description=SEARCH_DESCRIPTION),
+    search_mode: SearchMode = Query(SearchMode.WORDS, description=SEARCH_MODE_DESCRIPTION),
+    entity: Entity = Depends(get_readable_entity),
+    db: AsyncSession = Depends(get_db),
+    embedder: Embedder | None = Depends(get_embedder),
+):
+    """The items within a theme, most reviews first, each counting the reviews that name it (any of
+    the names grouped into it) once, with their combined sentiment about it. With the theme list's
+    filters (ratings, periods, a search), every count covers only the reviews they select, so
+    `period` gives the items most named in a time period. Shares are of the theme's reviews under the
+    same filters. The names that only name the theme itself (grouping's mark) are counted on their
+    own in `theme_itself`, with the names in it, instead of being ranked: the mark is reliable for a
+    theme about one thing or one group of people and not for one with two subjects, so it is shown,
+    never dropped. `extracted_reviews` says how many of the theme's reviews the counts cover."""
+    match = both(rating_filter(rating_scale, rating), period_filter(period, interval), await review_search(db, entity.id, q, search_mode, embedder))
+    theme = await get_theme(db, entity, theme_id)
+    theme_reviews, extracted_reviews, reviews_with_items = await theme_item_coverage(db, theme.id, entity.id, match)
+    items, theme_itself, theme_itself_id = [], None, None
+    for item_id, name, restates, counts in await item_sentiment_counts(db, theme.id, match):
+        summary = item_summary(item_id, name, counts, theme_reviews)
+        if restates and theme_itself is None:
+            theme_itself, theme_itself_id = summary, item_id
+        else:
+            items.append(summary)
+    names = await item_name_counts(db, theme_itself_id, match) if theme_itself_id is not None else []
+    return ThemeItemsOut(
+        theme_id=theme.id,
+        theme_reviews=theme_reviews,
+        extracted_reviews=extracted_reviews,
+        reviews_with_items=reviews_with_items,
+        items=items,
+        theme_itself=theme_itself,
+        theme_itself_names=[ItemName(name=name, review_count=count) for name, count in names],
+    )
+
+
+@router.get("/{theme_id}/items/{item_id}/trend", response_model=ItemTrend)
+async def read_item_trend(
+    theme_id: int,
+    item_id: int,
+    interval: TrendInterval = TrendInterval.MONTH,
+    rating: list[str] = Query([], description=RATING_DESCRIPTION),
+    rating_scale: str | None = Query(None, description=RATING_SCALE_DESCRIPTION),
+    q: str | None = Query(None, description=SEARCH_DESCRIPTION),
+    search_mode: SearchMode = Query(SearchMode.WORDS, description=SEARCH_MODE_DESCRIPTION),
+    entity: Entity = Depends(get_readable_entity),
+    db: AsyncSession = Depends(get_db),
+    embedder: Embedder | None = Depends(get_embedder),
+):
+    """An item's reviews per period by sentiment, oldest first, with the theme's reviews in each
+    period (`period_reviews`, for the item's share of the theme), for every period in which the theme
+    has reviews. A merged name shows the item it was grouped into. With a rating filter or a search,
+    both counts cover only the reviews they select."""
+    match = both(rating_filter(rating_scale, rating), await review_search(db, entity.id, q, search_mode, embedder))
+    theme = await get_theme(db, entity, theme_id)
+    item = await get_item(db, theme, item_id)
+    theme_periods = await theme_trend(db, entity.id, theme.id, interval.value, match)
+    trend = dict(await item_trend(db, theme.id, item.id, interval.value, match))
+    return ItemTrend(
+        theme_id=theme.id,
+        item_id=item.id,
+        name=item.name,
+        interval=interval.value,
+        points=[
+            TrendPoint(
+                period_start=start,
+                sentiment=sentiment_counts(trend.get(start, Counter())),
+                period_reviews=sum(counts.values()),
+            )
+            for start, counts in theme_periods
+        ],
+    )
+
+
 @router.get("/{theme_id}/reviews", response_model=list[ThemeReviewOut])
 async def list_theme_reviews(
     theme_id: int,
     sentiment: Sentiment | None = None,
+    item: list[int] = Query([], description="Only reviews that name one of these items (ids from the theme's items)"),
     period: list[datetime] = Query([], description=PERIOD_DESCRIPTION),
     interval: TrendInterval | None = Query(None, description=INTERVAL_DESCRIPTION),
     rating: list[str] = Query([], description=RATING_DESCRIPTION),
@@ -468,9 +584,21 @@ async def list_theme_reviews(
 
     Newest first, or with `order=relevance` the most relevant first (representative.py). Relevance
     falls back to newest when embeddings aren't configured, Voyage can't be reached, or none of the
-    matching reviews is embedded yet, so the list never fails for want of vectors."""
+    matching reviews is embedded yet, so the list never fails for want of vectors.
+
+    `item` keeps the reviews that name any of those items (a merged name stands for its item), and
+    each review lists the items it names under the theme with its sentiment about each; `sentiment`
+    is still the review's sentiment for the theme."""
     match = both(rating_filter(rating_scale, rating), period_filter(period, interval), await review_search(db, entity.id, q, search_mode, embedder))
     theme = await get_theme(db, entity, theme_id)
+    if item:
+        roots = [(await get_item(db, theme, item_id)).id for item_id in item]
+        naming = (
+            select(ReviewItem.review_id)
+            .join(ThemeItem, ThemeItem.id == ReviewItem.item_id)
+            .where(func.coalesce(ThemeItem.merged_into_id, ThemeItem.id).in_(roots))
+        )
+        match = both(match, Review.id.in_(naming))
     per_review, combined = per_review_theme_sentiment(entity.id, theme.id)
     query = select(Review, combined).join(per_review, per_review.c.review_id == Review.id)
     if sentiment is not None:
@@ -496,6 +624,7 @@ async def list_theme_reviews(
                 query.order_by(Review.review_date.desc().nulls_last(), Review.id.desc()).limit(limit).offset(offset)
             )
         ).all()
+    named = await review_items(db, theme.id, [review.id for review, _ in rows])
     return [
         ThemeReviewOut(
             id=review.id,
@@ -504,9 +633,30 @@ async def list_theme_reviews(
             rating=float(review.rating) if review.rating is not None else None,
             review_date=review.review_date,
             sentiment=Sentiment(review_sentiment) if review_sentiment else None,
+            items=named.get(review.id, []),
         )
         for review, review_sentiment in rows
     ]
+
+
+async def review_items(db: AsyncSession, theme_id: int, review_ids: list[int]) -> dict[int, list[ReviewItemOut]]:
+    """The items each of these reviews names under the theme (grouped names under their item), with
+    the review's combined sentiment about each, in name order."""
+    if not review_ids:
+        return {}
+    per_review, combined = per_review_item_sentiment(theme_id, Review.id.in_(review_ids))
+    rows = await db.execute(
+        select(per_review.c.review_id, per_review.c.item_id, per_review.c.name, per_review.c.restates_theme, combined)
+        .order_by(per_review.c.review_id, per_review.c.name)
+    )
+    named: dict[int, list[ReviewItemOut]] = {}
+    for review_id, item_id, name, restates, item_sentiment in rows.all():
+        if item_sentiment is None:
+            continue
+        named.setdefault(review_id, []).append(
+            ReviewItemOut(id=item_id, name=name, sentiment=Sentiment(item_sentiment), theme_itself=restates)
+        )
+    return named
 
 
 @router.get("/{theme_id}/ratings", response_model=RatingSummary)

@@ -226,3 +226,111 @@ async def test_a_grouping_dry_run_is_applied_later_from_its_report(db, seeded):
     await grouping.undo_grouping(db, run.id)
     assert len(await grouping.item_names(db, seeded.service.id)) == 3
 
+
+
+async def items_ready(db, seeded) -> dict[str, int]:
+    """Seeded items under Service, grouped: "staff" marked as the theme itself. Every review raising Service names "waiter" (negative on every third, as the theme) and,
+    from review 20 on, "bartender" (positive). Returns the item ids by kept name."""
+    entity = await entity_of(db, seeded)
+    index_of = {f"Seed review {index}": index for index in range(40)}
+
+    class SeededItems(ExtractionClient):
+        async def create(self, **request):
+            reviews = []
+            for number, text, theme_line in re.findall(r"\[(\d+)\] (.*)\nThemes: (.*)", request["messages"][0]["content"]):
+                index = index_of[text]
+                themes = []
+                for theme_id, name in re.findall(r"id (\d+), ([^;]+)", theme_line):
+                    items = []
+                    if name.strip() == "Service":
+                        items.append({"name": "waiter", "sentiment": "negative" if index % 3 == 0 else "positive"})
+                        items.append({"name": "staff", "sentiment": "positive"})
+                        if index >= 20:
+                            items.append({"name": "bartender", "sentiment": "positive"})
+                    themes.append({"theme_id": int(theme_id), "items": items})
+                reviews.append({"review_number": int(number), "themes": themes})
+            return response({"reviews": reviews})
+
+    await extract.run_extraction(db, SeededItems(lambda name: []), entity)
+    await grouping.run_grouping(db, GroupingClient(lambda numbers: [(["staff"], "staff", True)]), entity, [seeded.service.id])
+    rows = (await db.execute(select(ThemeItem.name, ThemeItem.id).where(ThemeItem.theme_id == seeded.service.id))).all()
+    return dict(rows)
+
+
+async def test_a_theme_s_items_are_counted_with_the_theme_itself_apart(call, db, seeded):
+    ids = await items_ready(db, seeded)
+    base = f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/items"
+    body = (await call("GET", base)).json()
+    assert (body["theme_reviews"], body["extracted_reviews"], body["reviews_with_items"]) == (30, 30, 30)
+    assert [(item["name"], item["review_count"]) for item in body["items"]] == [("waiter", 30), ("bartender", 10)]
+    waiter = body["items"][0]
+    assert waiter["share"] == 1.0
+    assert (waiter["sentiment"]["negative"], waiter["sentiment"]["positive"]) == (10, 20)
+    assert body["theme_itself"]["name"] == "staff" and body["theme_itself"]["review_count"] == 30
+    assert body["theme_itself_names"] == [{"name": "staff", "review_count": 30}]
+
+    # Filters narrow every count: reviews 20-29 are the 2021-2022 ones with a bartender.
+    rating_scale = json.dumps({"type": "numeric", "min": 1, "max": 5})
+    filtered = (await call("GET", base, params={"rating": ["5"], "rating_scale": rating_scale})).json()
+    assert filtered["theme_reviews"] == 6  # ratings cycle 1-5 over reviews 0-29
+    assert sum(item["review_count"] for item in filtered["items"] if item["name"] == "waiter") == 6
+
+    # An item's trend and its reviews.
+    trend = (await call("GET", f"{base}/{ids['bartender']}/trend", params={"interval": "year"})).json()
+    assert sum(point["sentiment"]["total"] for point in trend["points"]) == 10
+    assert sum(point["period_reviews"] for point in trend["points"]) == 30
+    reviews = (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/reviews",
+                          params={"item": [ids["bartender"]], "limit": 50})).json()
+    assert len(reviews) == 10
+    assert all({"name": "bartender", "sentiment": "positive", "theme_itself": False, "id": ids["bartender"]} in review["items"]
+               for review in reviews)
+    # An item of another theme, or no item, is a 404.
+    assert (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.price.id}/items/{ids['bartender']}/trend")).status_code == 404
+    assert (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/items/0/trend")).status_code == 404
+
+
+async def test_items_follow_a_grouping_merge(call, db, seeded):
+    ids = await items_ready(db, seeded)
+    entity = await entity_of(db, seeded)
+    await db.execute(ThemeItem.__table__.update().where(ThemeItem.id == ids["staff"]).values(grouped_in_run_id=None))
+    await grouping.run_grouping(db, GroupingClient(lambda numbers: [(["waiter", "bartender"], "waiter", False)]), entity,
+                                [seeded.service.id])
+    base = f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/items"
+    body = (await call("GET", base)).json()
+    # A review naming both counts once for the merged item.
+    assert [(item["name"], item["review_count"]) for item in body["items"]] == [("waiter", 30)]
+    # The merged name's id stands for its item.
+    trend = (await call("GET", f"{base}/{ids['bartender']}/trend", params={"interval": "year"})).json()
+    assert trend["item_id"] == ids["waiter"] and trend["name"] == "waiter"
+
+
+async def test_the_chat_s_item_tools_give_the_endpoints_numbers(call, db, seeded):
+    from chat_tools import ToolContext, run_tool
+
+    ids = await items_ready(db, seeded)
+    context = ToolContext(db, await entity_of(db, seeded), None, {"type": "numeric", "min": 1, "max": 5})
+    content, error = await run_tool(context, "theme_items", {"theme_id": seeded.service.id, "limit": 1})
+    assert not error
+    result = json.loads(content)
+    page = (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/items")).json()
+    assert result["theme_reviews"] == page["theme_reviews"] == 30
+    assert result["items"] == [{"id": ids["waiter"], "name": "waiter", "reviews": 30, "share_of_theme_pct": "100%",
+                                "sentiment": {"positive": 20, "negative": 10, "mixed": 0, "neutral": 0}}]
+    assert result["items_not_listed"] == 1
+    assert result["theme_itself"]["name"] == "staff" and result["theme_itself"]["names"] == ["staff (30)"]
+    assert "coverage" not in result  # every review's items have been read
+
+    content, error = await run_tool(context, "item_trend",
+                                    {"theme_id": seeded.service.id, "item_id": ids["bartender"], "interval": "year"})
+    trend = json.loads(content)
+    assert not error and trend["item"] == "bartender"
+    assert sum(row[1] for row in trend["rows"]) == 10
+
+    content, error = await run_tool(context, "theme_reviews",
+                                    {"theme_id": seeded.service.id, "item_ids": [ids["bartender"]], "limit": 10})
+    reviews = json.loads(content)["reviews"]
+    assert len(reviews) == 10 and all("bartender: positive" in review["items"] for review in reviews)
+    assert all("staff: positive" not in review["items"] for review in reviews)  # the theme itself isn't an item
+    # An item of another theme is an error the model can read.
+    content, error = await run_tool(context, "item_trend", {"theme_id": seeded.price.id, "item_id": ids["bartender"]})
+    assert error and "Item not found" in content

@@ -68,6 +68,7 @@ async def test_results_are_private_to_the_owner(call, bob, seeded):
         f"{entity_path}/themes",
         f"{entity_path}/themes/{seeded.service.id}/reviews",
         f"{entity_path}/themes/{seeded.service.id}/trend",
+        f"{entity_path}/themes/{seeded.service.id}/items",
     ]
     for path in paths:
         assert (await call("GET", path, person=bob)).status_code == 404, path
@@ -80,7 +81,8 @@ async def test_theme_reviews_newest_first_with_sentiment_filter_and_paging(call,
     assert len(negative) == 10 and {review["sentiment"] for review in negative} == {"negative"}
     dates = [review["review_date"] for review in negative]
     assert dates == sorted(dates, reverse=True)
-    assert {"id", "title", "text", "rating", "review_date", "sentiment"} == set(negative[0])
+    assert {"id", "title", "text", "rating", "review_date", "sentiment", "items"} == set(negative[0])
+    assert negative[0]["items"] == []  # no items extracted for the seeded reviews
 
     everything = (await call("GET", path, params={"limit": 100})).json()
     assert len(everything) == 30
