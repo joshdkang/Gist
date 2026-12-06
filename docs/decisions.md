@@ -3134,8 +3134,14 @@ Every correction was read against its draft:
   the 8 were the theme's reviews; they are the search's) became "A search for battery drain finds 8",
   and the correction also dropped the next sentence, a caveat ("I didn't count how often it comes up
   in other wording"), which it was told to keep.
-- **Not caught:** "The newest reviews lean negative, mostly about price" (run 2, case 10); the eval's
-  other majority flags are claims the overview supports (case 11's "mostly about problems").
+- **Not caught (found reading every uncorrected answer):** run 1's case 3 gives Atmosphere and noise as
+  an example of "the dishes and drinks" that rate higher; run 1's case 6 says "Many one-star reviewers
+  still praise something" of the 168 from the 10 read. Every majority flag of the eval in these runs is
+  a claim its counts support ("mostly about price": 6 of the 10; "mostly a complaint": 57 of the 77
+  naming noise; "Most of the 127 just say 'service'": 107 of 127), or one the overview shows.
+- **Why two false alarms happened:** the check sees the tool results but not the calls that made them,
+  so it couldn't know the second list of newest reviews left out the planted review, or that the search
+  was sorted by lowest rating. Giving it each call's input with its result should remove both.
 
 The eval's own flags on the corrected drafts against their answers (6 to 5, 9 to 7) say little: they
 are mostly its weak majority and series flags. Reading the corrections is the measure: 17 of 21
