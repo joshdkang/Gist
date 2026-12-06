@@ -11,7 +11,15 @@ whatever is needed, in order, one recorded step each (see run_steps):
 2. classify: if any review has no tags;
 3. confirm: once every review is tagged, demote the discovered themes too few reviews raise;
 4. consolidate: if enough new candidate themes have piled up;
-5. promote: if any candidate is raised by enough reviews.
+5. promote: if any candidate is raised by enough reviews;
+6. items: once the themes are settled (none provisional), if any review's pair with a theme that gets
+   items has not been extracted (extract_items.py);
+7. group items: for each theme never grouped, or with MIN_NEW_NAMES item names no grouping has seen
+   (group_items.py).
+
+The item steps come last because they read the settled themes: a demoted theme, a merged candidate and
+a newly promoted one are all taken as they now stand. The theme results don't depend on them, so a
+failed item step is noted and the job still succeeds, as with embed.
 
 Because the job reads the state when it runs, it never acts on a stale decision: an upload only has to
 make sure a job is waiting (queueing.py), and a job that was interrupted does the same inspection
@@ -35,6 +43,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 import classify_reviews as classify
+import extract_items
+import group_items
 from config import settings
 from consolidate_themes import (
     ApplySummary,
@@ -322,6 +332,41 @@ async def analyze(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) ->
         status = await trigger_status(db, entity_id)
     if status.should_promote:
         notes += await attempt(db, run, StepKind.PROMOTE, promote_step)
+
+    # Not while themes are provisional: confirming may still demote them.
+    if not await has_provisional_themes(db, entity_id):
+        notes += await analyze_items(db, client, run)
+    return notes
+
+
+async def analyze_items(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) -> list[str]:
+    """Extract the items of the pairs not done yet, then group the names of the themes that are due.
+    A failure is a note, not the job's failure: the theme results are complete without items."""
+    entity_id = run.entity_id
+    entity = await db.get(Entity, entity_id)
+    notes: list[str] = []
+
+    async def items_step() -> None:
+        await db.refresh(entity)
+        await extract_items.run_extraction(db, client, entity, run=run)
+
+    async def group_step() -> None:
+        await db.refresh(entity)
+        await group_items.run_grouping(db, client, entity, due, min_new=group_items.MIN_NEW_NAMES, run=run)
+
+    if await extract_items.has_pending(db, entity_id):
+        try:
+            notes += await attempt(db, run, StepKind.ITEMS, items_step)
+        except JobFailed as failure:
+            notes.append(str(failure))
+    # Grouping goes ahead after a failed extraction: the chunks saved before it have names to group.
+    themes = await extract_items.item_themes(db, entity_id)
+    due = await group_items.themes_due(db, list(themes), group_items.MIN_NEW_NAMES) if themes else []
+    if due:
+        try:
+            notes += await attempt(db, run, StepKind.GROUP_ITEMS, group_step)
+        except JobFailed as failure:
+            notes.append(str(failure))
     return notes
 
 

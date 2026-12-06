@@ -185,6 +185,43 @@ async def item_themes(db: AsyncSession, entity_id: int) -> dict[int, Theme]:
     return {theme.id: theme for theme in [*established, *emerging]}
 
 
+def pairs_query(entity_id: int, themes: dict[int, Theme], *columns):
+    """The entity's (review, item theme) pairs, a theme followed to its root, selecting `columns`."""
+    root_id = func.coalesce(Theme.merged_into_id, Theme.id)
+    return (
+        select(*columns)
+        .select_from(Review)
+        .join(ReviewTheme, ReviewTheme.review_id == Review.id)
+        .join(Theme, Theme.id == ReviewTheme.theme_id)
+        .where(Review.entity_id == entity_id, root_id.in_(list(themes)))
+    )
+
+
+def pair_done(root_id):
+    """Whether the review's pair with the theme root `root_id` has an item_extractions row, through
+    the root of the theme it was recorded under."""
+    extracted_theme = aliased(Theme)
+    return (
+        select(ItemExtraction.review_id)
+        .join(extracted_theme, extracted_theme.id == ItemExtraction.theme_id)
+        .where(
+            ItemExtraction.review_id == Review.id,
+            func.coalesce(extracted_theme.merged_into_id, extracted_theme.id) == root_id,
+        )
+        .exists()
+    )
+
+
+async def has_pending(db: AsyncSession, entity_id: int) -> bool:
+    """Whether any of the entity's (review, item theme) pairs is not done, without loading them."""
+    themes = await item_themes(db, entity_id)
+    if not themes:
+        return False
+    root_id = func.coalesce(Theme.merged_into_id, Theme.id)
+    pending = pairs_query(entity_id, themes, Review.id).where(~pair_done(root_id)).exists()
+    return bool(await db.scalar(select(pending)))
+
+
 async def fetch_pending(
     db: AsyncSession,
     entity_id: int,
@@ -201,24 +238,9 @@ async def fetch_pending(
     a candidate merged into another after its items were extracted still counts for the root, so
     its reviews aren't extracted twice."""
     root_id = func.coalesce(Theme.merged_into_id, Theme.id)
-    query = (
-        select(Review.id, Review.text, root_id)
-        .join(ReviewTheme, ReviewTheme.review_id == Review.id)
-        .join(Theme, Theme.id == ReviewTheme.theme_id)
-        .where(Review.entity_id == entity_id, root_id.in_(list(themes)))
-    )
+    query = pairs_query(entity_id, themes, Review.id, Review.text, root_id)
     if review_ids is None:
-        extracted_theme = aliased(Theme)
-        done = (
-            select(ItemExtraction.review_id)
-            .join(extracted_theme, extracted_theme.id == ItemExtraction.theme_id)
-            .where(
-                ItemExtraction.review_id == Review.id,
-                func.coalesce(extracted_theme.merged_into_id, extracted_theme.id) == root_id,
-            )
-            .exists()
-        )
-        query = query.where(~done)
+        query = query.where(~pair_done(root_id))
     if review_ids is not None:
         query = query.where(Review.id.in_(review_ids))
     elif limit:

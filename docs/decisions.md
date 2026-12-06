@@ -2744,3 +2744,21 @@ Faults:
   claim rule 12 forbids.
 - Case 4 says "Most of these reviewers still praised the food" of the 8 it read, uncounted; case 18
   "Their comments were mostly negative" of the 10 it read. The majority check flagged both.
+
+**The worker's item steps (phase 5).** `analyze` ends with two steps, after promote, so they read the
+settled themes (a demoted theme, a merged candidate and a just-promoted one are taken as they now
+stand), and not while any theme is provisional, since confirming may still demote it:
+- `items`, when any (review, item theme) pair is not done (`has_pending`, an `exists` query, so an
+  idle job loads nothing). A candidate that reaches 10 reviews makes its older reviews pending, and
+  the same job extracts them.
+- `group items`, for the themes due: those with `MIN_NEW_NAMES` (10) names no grouping has seen, or
+  never grouped at all. The second condition is new: with only the first, a small theme with six
+  names would never be grouped, and its spellings would be counted as separate items for good. A
+  backfill still groups any theme with one new name.
+- A failed item step is a note on the job, which still succeeds, as with embed: the theme results are
+  complete without items. The cooldown applies as for every step (skipped for an hour). Grouping still
+  runs after a failed extraction, because the chunks saved before it have names to group.
+Tested with a stubbed client (`test_items.py`): both steps run once and the next job does none; a
+failed extraction is a note, and the next job within the hour records the step as skipped and calls
+nothing. Not tried against the real API: Cochon and NPR are fully extracted and grouped, so a job on
+them would do neither step.

@@ -33,7 +33,7 @@ from tracking import begin_step, set_step_outcome
 
 MODEL = discover.MODEL  # Sonnet, as consolidation
 PROMPT_VERSION = 3  # see docs/decisions.md
-MIN_NEW_NAMES = 10  # names never grouped that make a theme due in the worker
+MIN_NEW_NAMES = 10  # names never grouped that make a grouped theme due again in the worker
 CONCURRENCY = 3  # requests in flight at once
 MAX_OUTPUT_TOKENS = 16000
 MAX_ATTEMPTS = 2
@@ -137,16 +137,18 @@ async def item_names(db: AsyncSession, theme_id: int) -> list[ItemName]:
 
 
 async def themes_due(db: AsyncSession, theme_ids: list[int], min_new: int) -> list[int]:
-    """The themes with at least `min_new` item roots no grouping has seen."""
+    """The themes with at least `min_new` item roots no grouping has seen, or never grouped at all
+    (any names): a small theme would otherwise wait for names forever, its spellings counted apart."""
     item_theme, theme_root = theme_root_of_item()
+    new = func.count().filter(ThemeItem.grouped_in_run_id.is_(None))
     rows = await db.execute(
-        select(theme_root, func.count())
+        select(theme_root, new, func.count())
         .select_from(ThemeItem)
         .join(item_theme, item_theme.id == ThemeItem.theme_id)
-        .where(theme_root.in_(theme_ids), ThemeItem.merged_into_id.is_(None), ThemeItem.grouped_in_run_id.is_(None))
+        .where(theme_root.in_(theme_ids), ThemeItem.merged_into_id.is_(None))
         .group_by(theme_root)
     )
-    return [theme_id for theme_id, new in rows.all() if new >= min_new]
+    return [theme_id for theme_id, new_names, names in rows.all() if new_names and (new_names >= min_new or new_names == names)]
 
 
 def names_message(names: list[ItemName]) -> str:

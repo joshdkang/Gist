@@ -1,6 +1,6 @@
 """Items within themes (extract_items.py, group_items.py) with a stubbed model client, against the
 seeded results: which themes get items, which pairs are pending, saving and resuming, and grouping
-item names with its undo."""
+item names with its undo, and the worker's item steps."""
 import json
 import re
 from types import SimpleNamespace
@@ -11,7 +11,10 @@ from sqlalchemy import func, select
 import extract_items as extract
 import group_items as grouping
 import tracking
-from models import Entity, ItemExtraction, ReviewItem, ThemeItem
+import worker
+from models import (
+    AnalysisRun, Entity, ItemExtraction, ReviewItem, RunStatus, RunStep, RunType, StepKind, StepStatus, ThemeItem,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -147,8 +150,8 @@ async def test_grouping_merges_names_marks_the_theme_itself_and_undoes(db, seede
                 {"name": "bartenders' attitude", "sentiment": "negative"}]
 
     await extract.run_extraction(db, ExtractionClient(service_items), entity)
-    assert await grouping.themes_due(db, [seeded.service.id], min_new=grouping.MIN_NEW_NAMES) == []
-    assert await grouping.themes_due(db, [seeded.service.id], min_new=1) == [seeded.service.id]
+    # Five names, under MIN_NEW_NAMES, but never grouped: due.
+    assert await grouping.themes_due(db, [seeded.service.id], min_new=grouping.MIN_NEW_NAMES) == [seeded.service.id]
 
     def plan(numbers):
         return [
@@ -171,6 +174,8 @@ async def test_grouping_merges_names_marks_the_theme_itself_and_undoes(db, seede
         return [(["staff", "bartenders' attitude"], "staff", True)]
 
     await db.execute(ThemeItem.__table__.update().where(ThemeItem.name == "bartenders' attitude").values(grouped_in_run_id=None))
+    # One new name doesn't make a grouped theme due in the worker; it does for a backfill.
+    assert await grouping.themes_due(db, [seeded.service.id], min_new=grouping.MIN_NEW_NAMES) == []
     later = GroupingClient(again)
     later_run, _ = await grouping.run_grouping(db, later, entity, [seeded.service.id])
     assert "(already marked as naming the theme itself)" in later.requests[0]
@@ -334,3 +339,71 @@ async def test_the_chat_s_item_tools_give_the_endpoints_numbers(call, db, seeded
     # An item of another theme is an error the model can read.
     content, error = await run_tool(context, "item_trend", {"theme_id": seeded.price.id, "item_id": ids["bartender"]})
     assert error and "Item not found" in content
+
+
+class WorkerClient:
+    """Answers extraction requests (Haiku) as ExtractionClient and grouping requests (Sonnet) with no
+    merges; with `fail`, every extraction request raises."""
+
+    def __init__(self, fail: bool = False):
+        self.extraction = ExtractionClient(seeded_items)
+        self.grouping = GroupingClient(lambda numbers: [])
+        self.fail, self.models = fail, []
+        self.messages = self
+
+    async def create(self, **request):
+        self.models.append(request["model"])
+        if request["model"] == extract.MODEL:
+            if self.fail:
+                raise RuntimeError("the model is down")
+            return await self.extraction.create(**request)
+        return await self.grouping.create(**request)
+
+
+async def worker_run(db, seeded, after=None):
+    """A worker job for the seeded entity; `after`, the job before it, is finished first (an entity
+    has one running run at most)."""
+    if after is not None:
+        after.status = RunStatus.SUCCEEDED
+        await db.flush()
+    run = AnalysisRun(entity_id=seeded.entity_id, type=RunType.ANALYZE, status=RunStatus.RUNNING)
+    db.add(run)
+    await db.flush()
+    return run
+
+
+async def run_steps(db, run) -> list[tuple[StepKind, StepStatus]]:
+    rows = await db.execute(select(RunStep.kind, RunStep.status).where(RunStep.run_id == run.id).order_by(RunStep.id))
+    return [tuple(row) for row in rows.all()]
+
+
+async def test_the_worker_extracts_and_groups_items_once(db, seeded):
+    run = await worker_run(db, seeded)
+    client = WorkerClient()
+    assert await worker.analyze_items(db, client, run) == []
+    assert await run_steps(db, run) == [
+        (StepKind.ITEMS, StepStatus.SUCCEEDED), (StepKind.GROUP_ITEMS, StepStatus.SUCCEEDED),
+    ]
+    assert not await extract.has_pending(db, seeded.entity_id)
+    # Service and Parking have names and were never grouped; Price has none.
+    assert client.models.count(grouping.MODEL) == 2
+
+    # Nothing pending and nothing due: the next job does no item step.
+    again = await worker_run(db, seeded, after=run)
+    assert await worker.analyze_items(db, WorkerClient(), again) == []
+    assert await run_steps(db, again) == []
+
+
+async def test_a_failed_item_step_is_a_note_and_waits_an_hour(db, seeded):
+    run = await worker_run(db, seeded)
+    notes = await worker.analyze_items(db, WorkerClient(fail=True), run)
+    assert len(notes) == 1 and notes[0].startswith("items failed")
+    # No names were saved, so no theme is due for grouping.
+    assert await run_steps(db, run) == [(StepKind.ITEMS, StepStatus.FAILED)]
+
+    later = await worker_run(db, seeded, after=run)
+    client = WorkerClient()
+    notes = await worker.analyze_items(db, client, later)
+    assert notes[0].startswith("Skipped items")
+    assert client.models == []
+    assert await run_steps(db, later) == [(StepKind.ITEMS, StepStatus.SKIPPED)]
