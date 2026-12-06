@@ -31,7 +31,7 @@ from models import AnalysisRun, Entity, ReviewItem, StepKind, Theme, ThemeItem
 from tracking import begin_step, set_step_outcome
 
 MODEL = discover.MODEL  # Sonnet, as consolidation
-PROMPT_VERSION = 1  # see docs/decisions.md
+PROMPT_VERSION = 2  # see docs/decisions.md
 MIN_NEW_NAMES = 10  # names never grouped that make a theme due in the worker
 MAX_NAMES_SHOWN = 400  # the most common; a longer tail waits for a later grouping
 CONCURRENCY = 3  # requests in flight at once
@@ -47,20 +47,29 @@ Theme: {name}: {description}
 You get the theme's item names, numbered, each with how many reviews gave it. Do two things.
 
 1. Group the names that mean the same item: spellings and typos, singular and plural, word order, a
-   shorter or longer wording of one thing ("lemon tart", "lemon tarts", "the lemon tart dessert").
-   Don't group different things, however close: two varieties, two parts, or a thing and one of its
-   parts stay apart ("pork ribs" and "beef ribs", "screen" and "screen brightness"). When unsure,
-   leave names apart.
+   shorter or longer wording of one thing ("lemon tart", "lemon tarts", "the lemon tart dessert"),
+   and names that say something about the same aspect ("fast checkout" and "slow checkout" are both
+   checkout speed). Don't group different things, however close: two varieties, two parts, two roles,
+   or a thing and one of its parts stay apart ("single room" and "double room", "screen" and "screen
+   brightness", "night manager" and "duty manager"). When unsure, leave names apart.
 
-2. Mark the names that only name the theme itself: the theme's subject in other words ("rooms" or
-   "the room" under a theme about the rooms, "staff" or "service" under a theme about the staff), or,
-   when the theme is about one thing, that thing in any wording ("burger" or "the house burger" under
-   a theme about the house burger). Put all of them in one group with restates_theme true. A variety
-   or a part of the theme's subject is not a restatement ("veggie burger", "check-in").
+2. Mark the names that only name the theme itself, and put all of them in one group with
+   restates_theme true:
+   - the theme's subject in other words ("rooms" or "the room" under a theme about the rooms);
+   - when the theme is about a group of people, any name for its members, whatever the word
+     ("staff", "employees", "receptionists" or "desk clerks" under a theme about the front desk
+     staff);
+   - when the theme is about one thing, that thing in any wording, and in any form, cut or portion
+     it comes in ("burger", "the house burger", "the patty" or "burger sliders" under a theme about
+     the house burger).
+   Not restatements: a distinct role within the group ("concierge", "night manager"), a part of what
+   the people do ("check-in speed", "attentiveness"), and, for one thing, a variety, a part or
+   something served or sold with it ("veggie burger", "bun", "fries", "the sauce").
 
-For each group give the numbers of its names and the number of the name to keep: the clearest
-wording, usually the most common. List only groups of two or more names, and the restating group
-whatever its size. Names you don't list stay as they are."""
+For each group give the numbers of its names and the number of the name to keep: the clearest,
+most neutral wording (never one that states an opinion, such as "slow checkout", when a neutral
+one is in the group), usually the most common. List only groups of two or more names, and the
+restating group whatever its size. Names you don't list stay as they are."""
 
 
 class NameGroup(BaseModel):

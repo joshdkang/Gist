@@ -566,7 +566,7 @@ async def main(
     entity_id: int, model: str, limit: int | None, seed: str, review_ids: list[int] | None,
     dry_run: bool, group: bool, group_only: bool,
 ) -> None:
-    from group_items import grouping_report, run_grouping
+    from group_items import PROMPT_VERSION as GROUP_PROMPT_VERSION, grouping_report, run_grouping
 
     client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     async with async_session_maker() as db:
@@ -591,7 +591,8 @@ async def main(
             for failure in grouped.failed:
                 print(f"  no grouping: {failure}")
             path = write_report(f"entity{entity_id}_grouping_run{run.id}", {
-                "entity": {"id": entity_id}, "run_id": run.id, "dry_run": dry_run, "themes": grouping_report(grouped),
+                "entity": {"id": entity_id}, "run_id": run.id, "prompt_version": GROUP_PROMPT_VERSION, "dry_run": dry_run,
+                "themes": grouping_report(grouped),
             })
             print(f"Saved grouping report to {path}")
     await engine.dispose()
