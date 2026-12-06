@@ -14,12 +14,14 @@ A dry run (extract_items.py --review-ids) is scored on the review-theme pairs it
 classification's business, not this). Sonnet judges each pair: which labelled topics are items and
 which only the theme in general, which extracted item names the same thing as each labelled item, and
 whether each extracted item is a real item of that theme at all (the labeller wrote down what struck
-them, not every item, so an unlisted item can still be right). The judgement is saved in
+them, not every item, so an unlisted item can still be right), and whether it only restates the theme.
+Extraction keeps restatements on purpose (grouping sets them aside, over a theme's whole list of
+names), so they count as valid here and are reported on their own. The judgement is saved in
 judgements/items_<report>.json, to read and correct by hand, and reused unless --rejudge.
 
 Measures: recall (labelled items an extracted item matches), precision (extracted items that are real
-items, matched or not) and strict precision (matched only), sentiment agreement on matched items, and
-how many extracted items are rejected and why. --show lists that many misses and rejected items.
+items, matched or not) and strict precision (matched only), the share that only restate the theme,
+sentiment agreement on matched items, and how many extracted items are rejected and why. --show lists that many misses and rejected items.
 
 Only development sets: the test sets were scored for classification and are spent.
 """
@@ -119,10 +121,13 @@ items an extraction found. Judge:
   that names the same thing, in any wording, or null. A broader or narrower thing is not the same
   ("cake" is not "pineapple cake" when the review names several cakes; it is when the review names
   only that one).
-- each extracted item: `valid` is true when it is a real item of that theme that the review names,
-  whether or not the person labelled it; false when it restates the theme, is a verdict or quality
-  with no thing named, falls outside the theme's topic, is a person's name, or isn't in the review.
-  Give a short `reason` when it is false."""
+- each extracted item: `restates` is true when it only names the theme itself in other words (the
+  theme's subject, or, when the theme is one thing, that thing in any wording), false when it names
+  something narrower (a part, a variety, one of several things the theme covers). `valid` is true
+  when it is something the review names within that theme's topic, whether or not the person labelled
+  it, restatements included; false when it is a verdict or quality with no thing named, falls outside
+  the theme's topic, is a person's name, or isn't in the review. Give a short `reason` when it is
+  false."""
 
 
 class TopicJudgement(BaseModel):
@@ -133,6 +138,7 @@ class TopicJudgement(BaseModel):
 
 class ItemJudgement(BaseModel):
     item: int = Field(description="The extracted item's number within the pair")
+    restates: bool = Field(description="True when it only names the theme itself in other words")
     valid: bool
     reason: str | None = Field(description="Why it isn't an item of this theme, when valid is false")
 
@@ -236,7 +242,8 @@ class ItemScore:
     found: int = 0
     extracted: int = 0
     matched: int = 0  # extracted items matching a labelled item
-    valid: int = 0  # extracted items judged real items (matched or not)
+    valid: int = 0  # extracted items judged real items (matched or not), restatements included
+    restating: int = 0  # valid items that only name the theme itself, for grouping to set aside
     sentiment: Counter = field(default_factory=Counter)  # (labelled, extracted) of matches
     misses: list[str] = field(default_factory=list)
     rejected: list[str] = field(default_factory=list)
@@ -269,6 +276,8 @@ def score_pairs(name: str, prompt_version: int | None, pairs: list[Pair], judgem
                 result.matched += 1
             if item["valid"]:
                 result.valid += 1
+                # Judgements made before restatements were recorded (prompt v1, v2) have no such field.
+                result.restating += bool(item.get("restates"))
             else:
                 reason = (item.get("reason") or "").strip()
                 result.reasons[reason.split(";")[0][:60]] += 1
@@ -287,7 +296,8 @@ def print_score(result: ItemScore, show: int) -> None:
     print(f"  labelled items found:  {result.found} of {result.labelled_items} ({percent(result.found, result.labelled_items)})"
           f"   [{result.general_topics} labelled topics only name the theme]")
     print(f"  extracted items valid: {result.valid} of {result.extracted} ({percent(result.valid, result.extracted)});"
-          f" matching a labelled item: {result.matched} ({percent(result.matched, result.extracted)})")
+          f" matching a labelled item: {result.matched} ({percent(result.matched, result.extracted)});"
+          f" only restating the theme: {result.restating} ({percent(result.restating, result.extracted)})")
     print(f"  sentiment agrees:      {agreed} of {found_total} ({percent(agreed, found_total)})")
     if result.reasons:
         print("  rejected: " + "; ".join(f"{reason or '?'} ({count})" for reason, count in result.reasons.most_common(6)))

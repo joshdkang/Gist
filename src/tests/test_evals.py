@@ -528,16 +528,19 @@ def test_item_topics_parse_and_score_against_a_judgement():
     assert set(texts) == {1, 2}
     judgements = {
         1: {"topics": [{"topic": 1, "general": False, "item": 1}, {"topic": 2, "general": True, "item": None}],
-            "items": [{"item": 1, "valid": True, "reason": None}, {"item": 2, "valid": False, "reason": "restates the theme"}]},
+            "items": [{"item": 1, "restates": False, "valid": True, "reason": None},
+                      {"item": 2, "restates": False, "valid": False, "reason": "outside the theme"}]},
         2: {"topics": [{"topic": 1, "general": False, "item": None}], "items": []},
-        3: {"topics": [{"topic": 1, "general": False, "item": 1}], "items": [{"item": 1, "valid": True, "reason": None}]},
+        3: {"topics": [{"topic": 1, "general": False, "item": 1}],
+            "items": [{"item": 1, "restates": True, "valid": True, "reason": None}]},
     }
     result = score_pairs("report", 1, pairs, judgements)
     assert (result.labelled_items, result.general_topics, result.found) == (3, 1, 2)
     assert (result.extracted, result.valid, result.matched) == (3, 2, 2)
     assert result.sentiment == {("positive", "positive"): 1, ("positive", "negative"): 1}
     assert result.misses == ["review 1, Service: hostess (negative); extracted: none"]
-    assert result.reasons == {"restates the theme": 1}
+    assert result.reasons == {"outside the theme": 1}
+    assert result.restating == 1
 
 
 def test_extracted_item_names_are_cleaned():

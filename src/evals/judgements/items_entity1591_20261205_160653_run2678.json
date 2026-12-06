@@ -1,0 +1,3543 @@
+{
+  "report": "entity1591_20261205_160653_run2678.json",
+  "prompt_version": 2,
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 31415,
+  "output_tokens": 6545,
+  "pairs": [
+    [
+      137334,
+      "Battery and background activity",
+      [
+        [
+          "battery",
+          "neutral"
+        ]
+      ],
+      []
+    ],
+    [
+      137352,
+      "Live stream buffering and connection",
+      [
+        [
+          "unable to play this media error",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "local station",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137366,
+      "Push notifications",
+      [
+        [
+          "notifications",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "notifications",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137366,
+      "App updates and maintenance",
+      [
+        [
+          "recent update",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "recent update",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137370,
+      "App updates and maintenance",
+      [
+        [
+          "forced updates",
+          "negative"
+        ],
+        [
+          "last update",
+          "negative"
+        ],
+        [
+          "npr communication",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "forced updates",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137402,
+      "Push notifications",
+      [
+        [
+          "disabling push notifications",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      137408,
+      "Push notifications",
+      [
+        [
+          "notifications",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "notifications for news items",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137465,
+      "Push notifications",
+      [
+        [
+          "air push",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "air pushes",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137533,
+      "Interface design",
+      [
+        [
+          "ease of use",
+          "positive"
+        ],
+        [
+          "navigation",
+          "positive"
+        ]
+      ],
+      [
+        {
+          "name": "navigation",
+          "sentiment": "positive"
+        }
+      ]
+    ],
+    [
+      137533,
+      "Editorial bias and trust",
+      [
+        [
+          "informative and factual",
+          "positive"
+        ]
+      ],
+      []
+    ],
+    [
+      137545,
+      "Live stream buffering and connection",
+      [
+        [
+          "audio stops",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "station",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137568,
+      "Push notifications",
+      [
+        [
+          "push notifications",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      137571,
+      "Push notifications",
+      [
+        [
+          "notifications",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "notifications",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137571,
+      "Interface design",
+      [
+        [
+          "ui",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "UI",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137580,
+      "Live stream buffering and connection",
+      [
+        [
+          "buffering",
+          "negative"
+        ],
+        [
+          "stations cut out",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "stations",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137584,
+      "Playlist and queue",
+      [
+        [
+          "playlist",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "playlist",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137584,
+      "Skipping and mid-story playback",
+      [
+        [
+          "audio",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "audio glitching",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137584,
+      "App updates and maintenance",
+      [
+        [
+          "update",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      137602,
+      "Live stream buffering and connection",
+      [
+        [
+          "buffering",
+          "neutral"
+        ]
+      ],
+      [
+        {
+          "name": "hourly news segment",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137642,
+      "Live stream buffering and connection",
+      [
+        [
+          "stream drops",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "stream",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137642,
+      "Local station finder",
+      [
+        [
+          "finding favorite stations",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "finding favorite stations",
+          "sentiment": "positive"
+        }
+      ]
+    ],
+    [
+      137646,
+      "Chromecast and Android Auto",
+      [
+        [
+          "google cast",
+          "neutral"
+        ],
+        [
+          "chromecast support",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "Google Cast",
+          "sentiment": "neutral"
+        }
+      ]
+    ],
+    [
+      137671,
+      "Article text and images",
+      [
+        [
+          "font size",
+          "negative"
+        ],
+        [
+          "print size",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "font size",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137700,
+      "Skipping and mid-story playback",
+      [
+        [
+          "story playing",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "continuous playback",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137739,
+      "Live stream buffering and connection",
+      [
+        [
+          "live stream quits",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "stream",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137801,
+      "Ads and sponsorship",
+      [
+        [
+          "banner ads",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "banner ads",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137806,
+      "Interface design",
+      [
+        [
+          "display all stories",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "display all the stories",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137807,
+      "Editorial bias and trust",
+      [
+        [
+          "never flash, crash & shock distraction reporting",
+          "positive"
+        ]
+      ],
+      []
+    ],
+    [
+      137832,
+      "Ads and sponsorship",
+      [
+        [
+          "new banner ads",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "banner ads",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137838,
+      "Live stream buffering and connection",
+      [
+        [
+          "buffer issues",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      137853,
+      "Live stream buffering and connection",
+      [
+        [
+          "buffering",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "buffering",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137853,
+      "Skipping and mid-story playback",
+      [
+        [
+          "skipping",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "skipping",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137853,
+      "Interface design",
+      [
+        [
+          "interface",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "interface",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137859,
+      "Live stream buffering and connection",
+      [
+        [
+          "time to connect",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "connecting to radio stations",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137861,
+      "Live stream buffering and connection",
+      [
+        [
+          "streaming",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "streaming",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137884,
+      "Crashes and freezes",
+      [
+        [
+          "bugginess",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      137884,
+      "Interface design",
+      [
+        [
+          "design",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "design",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137884,
+      "Tablet and landscape support",
+      [
+        [
+          "tablet version",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "tablet version",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137890,
+      "Battery and background activity",
+      [
+        [
+          "always running",
+          "negative"
+        ],
+        [
+          "capturing data",
+          "neutral"
+        ]
+      ],
+      [
+        {
+          "name": "app running in background",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137890,
+      "Permissions and privacy",
+      [
+        [
+          "setting",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "data capture",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137905,
+      "Interface design",
+      [
+        [
+          "organization",
+          "positive"
+        ]
+      ],
+      [
+        {
+          "name": "organization",
+          "sentiment": "positive"
+        }
+      ]
+    ],
+    [
+      137913,
+      "Tablet and landscape support",
+      [
+        [
+          "doesn't allow auto rotate",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "auto rotate",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137948,
+      "Live stream buffering and connection",
+      [
+        [
+          "buffering",
+          "negative"
+        ],
+        [
+          "live radio",
+          "neutral"
+        ]
+      ],
+      [
+        {
+          "name": "buffering",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137948,
+      "App updates and maintenance",
+      [
+        [
+          "support",
+          "negative"
+        ],
+        [
+          "listed email",
+          "negative"
+        ],
+        [
+          "feedback link",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "email support",
+          "sentiment": "negative"
+        },
+        {
+          "name": "feedback link",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      137978,
+      "Battery and background activity",
+      [
+        [
+          "data use",
+          "positive"
+        ],
+        [
+          "money savings",
+          "positive"
+        ]
+      ],
+      [
+        {
+          "name": "data use",
+          "sentiment": "positive"
+        }
+      ]
+    ],
+    [
+      137989,
+      "Battery and background activity",
+      [
+        [
+          "battery eater",
+          "negative"
+        ],
+        [
+          "shut down app",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "battery",
+          "sentiment": "negative"
+        },
+        {
+          "name": "shutting down app",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138010,
+      "Crashes and freezes",
+      [
+        [
+          "app open",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "app opening",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138052,
+      "Crashes and freezes",
+      [
+        [
+          "crashing",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      138052,
+      "Battery and background activity",
+      [
+        [
+          "turns off",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "turns off",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138058,
+      "Offline downloads",
+      [
+        [
+          "offline feature",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "playlist",
+          "sentiment": "neutral"
+        }
+      ]
+    ],
+    [
+      138074,
+      "Live stream buffering and connection",
+      [
+        [
+          "load station wait time",
+          "neutral"
+        ],
+        [
+          "cuts out when streaming",
+          "negative"
+        ],
+        [
+          "switching between different wireless routers and 4g",
+          "neutral"
+        ]
+      ],
+      [
+        {
+          "name": "loading stations",
+          "sentiment": "negative"
+        },
+        {
+          "name": "streaming stations",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138074,
+      "Battery and background activity",
+      [],
+      [
+        {
+          "name": "starts playing unexpectedly",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138090,
+      "Crashes and freezes",
+      [
+        [
+          "stability",
+          "positive"
+        ]
+      ],
+      [
+        {
+          "name": "stability",
+          "sentiment": "positive"
+        }
+      ]
+    ],
+    [
+      138140,
+      "Crashes and freezes",
+      [
+        [
+          "flashes between app and lock screen",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "lock screen",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138181,
+      "Tablet and landscape support",
+      [
+        [
+          "auto rotation",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "auto-rotation",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138181,
+      "Article text and images",
+      [
+        [
+          "text information with stories on opening page",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "text information",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138191,
+      "Live stream buffering and connection",
+      [
+        [
+          "streamer",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "streamer",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138223,
+      "Live stream buffering and connection",
+      [
+        [
+          "streaming",
+          "negative"
+        ],
+        [
+          "listen the news",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "streaming",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138245,
+      "Playlist and queue",
+      [
+        [
+          "switch along the playlist",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "playlist",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138245,
+      "Skipping and mid-story playback",
+      [
+        [
+          "shows stopping",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "stopping shows",
+          "sentiment": "negative"
+        },
+        {
+          "name": "switching along the playlist",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138279,
+      "App updates and maintenance",
+      [
+        [
+          "update",
+          "positive"
+        ]
+      ],
+      [
+        {
+          "name": "update",
+          "sentiment": "positive"
+        }
+      ]
+    ],
+    [
+      138304,
+      "Live stream buffering and connection",
+      [
+        [
+          "maintaining connectgions",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "maintaining connections",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138304,
+      "Local station finder",
+      [
+        [
+          "listening to npr stations all over the country",
+          "positive"
+        ],
+        [
+          "list of stations",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "full list of stations",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138306,
+      "Tablet and landscape support",
+      [
+        [
+          "landscape mode",
+          "neutral"
+        ],
+        [
+          "portrait mode",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "landscape mode",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138306,
+      "Article text and images",
+      [
+        [
+          "print size",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "portrait mode print",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138310,
+      "Live stream buffering and connection",
+      [
+        [
+          "streaming",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "streaming",
+          "sentiment": "negative"
+        },
+        {
+          "name": "connecting",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138331,
+      "Program and podcast catalog",
+      [
+        [
+          "science fridays",
+          "neutral"
+        ]
+      ],
+      [
+        {
+          "name": "science Fridays",
+          "sentiment": "positive"
+        }
+      ]
+    ],
+    [
+      138340,
+      "Battery and background activity",
+      [
+        [
+          "run at startup",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "running at startup",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138358,
+      "Editorial bias and trust",
+      [
+        [
+          "liberals",
+          "neutral"
+        ]
+      ],
+      []
+    ],
+    [
+      138391,
+      "Live stream buffering and connection",
+      [
+        [
+          "streaming",
+          "negative"
+        ],
+        [
+          "mobile hot spot",
+          "neutral"
+        ],
+        [
+          "wifi",
+          "neutral"
+        ],
+        [
+          "lte",
+          "neutral"
+        ]
+      ],
+      [
+        {
+          "name": "streaming",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138393,
+      "Battery and background activity",
+      [
+        [
+          "way close this app in android",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "exit or close",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138410,
+      "Playlist and queue",
+      [
+        [
+          "playing tracks",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "random tracks",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138410,
+      "Crashes and freezes",
+      [
+        [
+          "bugging out",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      138417,
+      "Battery and background activity",
+      [
+        [
+          "data usage",
+          "negative"
+        ],
+        [
+          "talk radio",
+          "neutral"
+        ],
+        [
+          "high quality audio",
+          "neutral"
+        ]
+      ],
+      []
+    ],
+    [
+      138417,
+      "Offline downloads",
+      [
+        [
+          "offline use",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      138439,
+      "Ads and sponsorship",
+      [
+        [
+          "ads",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      138454,
+      "Skipping and mid-story playback",
+      [
+        [
+          "stops playing",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "stops playing",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138454,
+      "Media controls",
+      [
+        [
+          "fast forward on reload",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "fast forward",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138471,
+      "Editorial bias and trust",
+      [
+        [
+          "real information from the source",
+          "positive"
+        ]
+      ],
+      []
+    ],
+    [
+      138485,
+      "Interface design",
+      [
+        [
+          "ease of use",
+          "positive"
+        ],
+        [
+          "ui",
+          "positive"
+        ]
+      ],
+      []
+    ],
+    [
+      138485,
+      "Local station finder",
+      [
+        [
+          "list of saved stations",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "finding the station",
+          "sentiment": "positive"
+        },
+        {
+          "name": "saved stations list",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138554,
+      "Playlist and queue",
+      [
+        [
+          "playlist not placing listened too items into played section",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "played section",
+          "sentiment": "negative"
+        },
+        {
+          "name": "removing items",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138602,
+      "Chromecast and Android Auto",
+      [
+        [
+          "play with waze",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "Waze",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138650,
+      "Playlist and queue",
+      [
+        [
+          "arranging items added to the playlist",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "rearranging items",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138650,
+      "Skipping and mid-story playback",
+      [
+        [
+          "skip tracks on playlist",
+          "negative"
+        ],
+        [
+          "starting from middle of track on playlist",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "skipping tracks",
+          "sentiment": "negative"
+        },
+        {
+          "name": "starting in the middle",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138686,
+      "Live stream buffering and connection",
+      [
+        [
+          "live stream",
+          "positive"
+        ]
+      ],
+      []
+    ],
+    [
+      138718,
+      "Live stream buffering and connection",
+      [
+        [
+          "start stations",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      138718,
+      "Local station finder",
+      [
+        [
+          "start stations",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "start stations",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138727,
+      "Crashes and freezes",
+      [
+        [
+          "crashes",
+          "negative"
+        ],
+        [
+          "app working",
+          "positive"
+        ]
+      ],
+      []
+    ],
+    [
+      138734,
+      "Crashes and freezes",
+      [
+        [
+          "buggy",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      138734,
+      "App updates and maintenance",
+      [],
+      []
+    ],
+    [
+      138771,
+      "Skipping and mid-story playback",
+      [
+        [
+          "items on playlists",
+          "negative"
+        ],
+        [
+          "glitch causes next story in queue top begin playing 30 or 40 seconds in",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "starting partway through",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138771,
+      "Interface design",
+      [
+        [
+          "interface",
+          "positive"
+        ]
+      ],
+      []
+    ],
+    [
+      138771,
+      "Article text and images",
+      [
+        [
+          "stories loading",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "stories failing to load",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138796,
+      "Crashes and freezes",
+      [
+        [
+          "app function",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      138836,
+      "Skipping and mid-story playback",
+      [
+        [
+          "randomly repeats small snippets",
+          "negative"
+        ],
+        [
+          "podcast stops",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "repeats",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138836,
+      "Media controls",
+      [],
+      [
+        {
+          "name": "getting back to the point",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138845,
+      "Editorial bias and trust",
+      [
+        [
+          "bias to the left",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "bias to the left",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138881,
+      "Crashes and freezes",
+      [
+        [
+          "stability",
+          "negative"
+        ],
+        [
+          "crashes",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "restarts that episode",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138931,
+      "Live stream buffering and connection",
+      [
+        [
+          "reconnecting while streaming",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "reconnecting",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      138954,
+      "Battery and background activity",
+      [
+        [
+          "data use",
+          "neutral"
+        ]
+      ],
+      []
+    ],
+    [
+      138983,
+      "Push notifications",
+      [
+        [
+          "push notifications",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      139006,
+      "Live stream buffering and connection",
+      [
+        [
+          "listening to live events in the station section",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "live events",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      139006,
+      "Skipping and mid-story playback",
+      [
+        [
+          "get back to live after being disconnected",
+          "negative"
+        ]
+      ],
+      [
+        {
+          "name": "getting back to live",
+          "sentiment": "negative"
+        }
+      ]
+    ],
+    [
+      139026,
+      "Push notifications",
+      [
+        [
+          "notifications",
+          "negative"
+        ]
+      ],
+      []
+    ],
+    [
+      139034,
+      "Editorial bias and trust",
+      [
+        [
+          "informativeness",
+          "positive"
+        ],
+        [
+          "variety",
+          "positive"
+        ],
+        [
+          "overall",
+          "positive"
+        ]
+      ],
+      []
+    ],
+    [
+      139036,
+      "Skipping and mid-story playback",
+      [
+        [
+          "stream jumping",
+          "negative"
+        ]
+      ],
+      []
+    ]
+  ],
+  "judgements": {
+    "1": {
+      "pair": 1,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "2": {
+      "pair": 2,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "local station is the stream source, not a specific buffering or connection issue named by the review"
+        }
+      ]
+    },
+    "3": {
+      "pair": 3,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme (notifications) without naming anything specific"
+        }
+      ]
+    },
+    "4": {
+      "pair": 4,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "5": {
+      "pair": 5,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 3,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "6": {
+      "pair": 6,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "7": {
+      "pair": 7,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "8": {
+      "pair": 8,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme (push notifications) in other words"
+        }
+      ]
+    },
+    "9": {
+      "pair": 9,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "10": {
+      "pair": 10,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "11": {
+      "pair": 11,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "A station is the subject of the theme in general, not a specific item; it names no specific aspect of buffering or connection."
+        }
+      ]
+    },
+    "12": {
+      "pair": 12,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "13": {
+      "pair": 13,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Restates the theme (notifications) without naming anything specific."
+        }
+      ]
+    },
+    "14": {
+      "pair": 14,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Restates the theme (UI/interface) in general."
+        }
+      ]
+    },
+    "15": {
+      "pair": 15,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "16": {
+      "pair": 16,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Restates the theme (playlist) without naming a specific part."
+        }
+      ]
+    },
+    "17": {
+      "pair": 17,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Describes a general audio glitching problem, restating the theme rather than a specific item."
+        }
+      ]
+    },
+    "18": {
+      "pair": 18,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "19": {
+      "pair": 19,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "20": {
+      "pair": 20,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "21": {
+      "pair": 21,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "22": {
+      "pair": 22,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "23": {
+      "pair": 23,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "24": {
+      "pair": 24,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme of story playback in general; no specific thing named"
+        }
+      ]
+    },
+    "25": {
+      "pair": 25,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the live stream theme without naming a specific part"
+        }
+      ]
+    },
+    "26": {
+      "pair": 26,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "27": {
+      "pair": 27,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "28": {
+      "pair": 28,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "29": {
+      "pair": 29,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "30": {
+      "pair": 30,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "31": {
+      "pair": 31,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Restates the theme (buffering) without naming a specific thing"
+        }
+      ]
+    },
+    "32": {
+      "pair": 32,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Restates the theme (skipping) without naming a specific thing"
+        }
+      ]
+    },
+    "33": {
+      "pair": 33,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Restates the theme (interface) in general"
+        }
+      ]
+    },
+    "34": {
+      "pair": 34,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "35": {
+      "pair": 35,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Restates the theme (streaming) in general"
+        }
+      ]
+    },
+    "36": {
+      "pair": 36,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "37": {
+      "pair": 37,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "38": {
+      "pair": 38,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "39": {
+      "pair": 39,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "40": {
+      "pair": 40,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "41": {
+      "pair": 41,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "42": {
+      "pair": 42,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "43": {
+      "pair": 43,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Restates the theme (buffering) without naming a specific thing"
+        }
+      ]
+    },
+    "44": {
+      "pair": 44,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 3,
+          "general": false,
+          "item": 2
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        },
+        {
+          "item": 2,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "45": {
+      "pair": 45,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "46": {
+      "pair": 46,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": 2
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        },
+        {
+          "item": 2,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "47": {
+      "pair": 47,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "48": {
+      "pair": 48,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "49": {
+      "pair": 49,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "50": {
+      "pair": 50,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "A playlist is not a specific offline download item; it is what the reviewer wants to download, not a named feature."
+        }
+      ]
+    },
+    "51": {
+      "pair": 51,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 3,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        },
+        {
+          "item": 2,
+          "valid": false,
+          "reason": "Restates the theme of live station streaming without naming a specific problem or part."
+        }
+      ]
+    },
+    "52": {
+      "pair": 52,
+      "topics": [],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "53": {
+      "pair": 53,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Stability is a general quality/verdict that restates the theme, not a specific thing."
+        }
+      ]
+    },
+    "54": {
+      "pair": 54,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "55": {
+      "pair": 55,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "56": {
+      "pair": 56,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "57": {
+      "pair": 57,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "58": {
+      "pair": 58,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme (streaming) in general"
+        }
+      ]
+    },
+    "59": {
+      "pair": 59,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "60": {
+      "pair": 60,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme of audio stopping, no specific thing named"
+        },
+        {
+          "item": 2,
+          "valid": false,
+          "reason": "playlist switching belongs to the playlist theme, not skipping within playback"
+        }
+      ]
+    },
+    "61": {
+      "pair": 61,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme (update)"
+        }
+      ]
+    },
+    "62": {
+      "pair": 62,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "63": {
+      "pair": 63,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "64": {
+      "pair": 64,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "65": {
+      "pair": 65,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "66": {
+      "pair": 66,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme (streaming)"
+        },
+        {
+          "item": 2,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "67": {
+      "pair": 67,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "68": {
+      "pair": 68,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "69": {
+      "pair": 69,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "70": {
+      "pair": 70,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 3,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 4,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme (streaming) without naming a specific thing"
+        }
+      ]
+    },
+    "71": {
+      "pair": 71,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "72": {
+      "pair": 72,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "random tracks playing out of order is not about saving or managing the playlist/queue; no playlist item named"
+        }
+      ]
+    },
+    "73": {
+      "pair": 73,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "74": {
+      "pair": 74,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 3,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "75": {
+      "pair": 75,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "76": {
+      "pair": 76,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "77": {
+      "pair": 77,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "restates the theme (playback stopping) without naming a specific thing"
+        }
+      ]
+    },
+    "78": {
+      "pair": 78,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "79": {
+      "pair": 79,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "80": {
+      "pair": 80,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "81": {
+      "pair": 81,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 2
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        },
+        {
+          "item": 2,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "82": {
+      "pair": 82,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        },
+        {
+          "item": 2,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "83": {
+      "pair": 83,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "84": {
+      "pair": 84,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "85": {
+      "pair": 85,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": 2
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        },
+        {
+          "item": 2,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "86": {
+      "pair": 86,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "87": {
+      "pair": 87,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "88": {
+      "pair": 88,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "89": {
+      "pair": 89,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "90": {
+      "pair": 90,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "91": {
+      "pair": 91,
+      "topics": [],
+      "items": []
+    },
+    "92": {
+      "pair": 92,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "93": {
+      "pair": 93,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "94": {
+      "pair": 94,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "95": {
+      "pair": 95,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "96": {
+      "pair": 96,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        },
+        {
+          "topic": 2,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "97": {
+      "pair": 97,
+      "topics": [],
+      "items": [
+        {
+          "item": 1,
+          "valid": false,
+          "reason": "Refers to losing playback position after a stop, not a specific media control such as play, pause, seek or speed."
+        }
+      ]
+    },
+    "98": {
+      "pair": 98,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "99": {
+      "pair": 99,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "100": {
+      "pair": 100,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "101": {
+      "pair": 101,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "102": {
+      "pair": 102,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "103": {
+      "pair": 103,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "104": {
+      "pair": 104,
+      "topics": [
+        {
+          "topic": 1,
+          "general": false,
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "item": 1,
+          "valid": true,
+          "reason": null
+        }
+      ]
+    },
+    "105": {
+      "pair": 105,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "106": {
+      "pair": 106,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 2,
+          "general": true,
+          "item": null
+        },
+        {
+          "topic": 3,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    },
+    "107": {
+      "pair": 107,
+      "topics": [
+        {
+          "topic": 1,
+          "general": true,
+          "item": null
+        }
+      ],
+      "items": []
+    }
+  }
+}

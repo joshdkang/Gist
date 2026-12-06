@@ -10,7 +10,11 @@ the candidates at least 10 reviews raise (the emerging topics the pages list); a
 single point, and General has no topic.
 
 The model sees each review with its themes, and for each theme the item names already seen, to
-reuse. Names are cleaned in code (no restatement of the theme, no duplicates).
+reuse. Extraction is permissive: it keeps names close to the theme's own ("alligator bites" under a
+theme about fried alligator), because whether a name only restates the theme is decided once per
+theme, over all of its names, when they are grouped, not review by review (prompts that tried the
+latter lost recall and still let restatements through). Code drops only the theme's exact name
+(normalized) and duplicates.
 
 Usage (from src/):
     python extract_items.py <entity_id> --review-ids evals/cochon_dev_ids.txt
@@ -42,7 +46,7 @@ from models import AnalysisRun, Entity, Review, ReviewTheme, Sentiment, StepKind
 from tracking import begin_step
 
 MODEL = "claude-haiku-5-5"
-PROMPT_VERSION = 2  # see docs/decisions.md
+PROMPT_VERSION = 3  # see docs/decisions.md
 CHUNK_SIZE = 20  # reviews per request
 CONCURRENCY = 3  # as classification: its output-token rate stays under the organization's limit
 MAX_OUTPUT_TOKENS = 16000  # includes the model's adaptive thinking
@@ -65,21 +69,12 @@ An item is something specific within the theme's topic that the review singles o
 Name it in the review's own words, as briefly as names it, with no opinion in the name ("tart", not
 "soggy tart"). Lower case, except for proper names. Two different things are two items.
 
-An item must be narrower than its theme: a part of it, a variety of it, or one of the several things
-it covers. Check each one before you give it. These are not items:
-- the theme itself in any words: its name, a synonym, or the general word for its subject ("rooms"
-  or "room" under a theme about the rooms, "delivery" or "shipping" under a theme about delivery,
-  "staff" or "employees" under a theme about the staff, "app" or "design" under a theme about the
-  app's design, "lag" under a theme about lag);
-- when the theme is about one thing (one product, one dish, one feature), that thing in any wording,
-  even with its usual description ("burger" or "the house burger" under a theme about the house
-  burger, "camera" under a theme about the camera). Only a variety or part of it the review singles
-  out is an item ("veggie burger", "night mode");
+List what the review names, even when a name is close to the theme's own (the names that only
+restate a theme are sorted out later, over all of its reviews). These are not items:
 - people's names: give the role instead ("server", "manager");
-- verdicts and qualities with no thing named ("everything", "quality", "taste", "experience");
+- verdicts and qualities with no thing named ("everything", "quality", "experience");
 - anything outside that theme's topic: it belongs under another of the review's themes, or nowhere.
-A review that speaks of a theme only in general gets an empty list for it, and many do: an empty
-list is the right answer whenever the review names nothing narrower than the theme.
+A review that names nothing within a theme gets an empty list for it.
 
 Sentiment is the reviewer's feeling about that item only:
 - positive or negative: they like or dislike it;

@@ -2588,3 +2588,64 @@ Not flagged:
   says or bears on.
 - Case 20 quotes "a facelift" where the review says "an facelift": the model corrected the reviewer's
   typo, which the quote check counts as a mismatch.
+
+## Items within themes (2026-12-05)
+
+The chat couldn't say which dessert, which app feature or which part of the service reviewers mean:
+it reads at most 10 reviews per call, and word search only counts what it already knows to look for.
+On the second v15 eval it called the pineapple upside-down cake "the dessert reviewers name most"
+from the reviews it read; a word search of the database later found it in 152 of the 698 Desserts
+reviews, the largest dessert but by luck, not by count. A theme is the aspect category of aspect-based
+sentiment analysis; this adds the aspect term below it, the **item**: a named thing ("lemon tart",
+"charging port") or a part of the theme's topic ("check-in", "delivery time"), each with its own
+sentiment, recorded for every review and counted on request like themes.
+
+Four ways were weighed: recording items when reviews are analysed, a tool listing a theme's
+distinctive phrases (no model, but approximate counts by words and no sentiment per item), clustering
+a theme's reviews by embedding (one cluster per review, so a review naming two items counts for one),
+and reading a theme's reviews when a question is asked (costly per question, slow, and different each
+time). Recording items was chosen, in two forms: **1b**, a separate extraction pass after
+classification (`extract_items.py`), which leaves the theme tags untouched and fills in the entities
+already analysed; and later **1a**, items returned by classification itself, saving the second call
+for new uploads. 1b is backfilled for Cochon and NPR, the entities with labelled development sets and
+the chat eval, and the worker will run it after classification until 1a exists. Items are extracted
+for established themes and for candidates at least 10 reviews raise (the emerging topics the pages
+and the chat list: "Shrimp dishes", "Ads and sponsorship"); a rarer candidate is a single point, and
+General has no topic.
+
+**Scoring (`evals/items.py`).** The development keys already hold, for each review and theme, the
+labeller's own topics, written blind to the model ("Desserts: pineapple upside down cake (positive)").
+A dry run is scored on the review-theme pairs it shares with the key, Sonnet judging which labelled
+topics are items (not just the theme), which extracted item names the same thing, and whether each
+extracted item is real. The test sets are spent, so only the development sets are used. The judge
+first counted the labeller's "mac and cheese" under Mac and cheese as a missed item; it was told that
+when a theme is one thing, a topic naming that thing is the theme in general, and Cochon was judged
+again. The judge is not fully consistent (it took the labeller's "waiter" as an item and rejected the
+extraction's "waitress", and the number of labelled items moved by a few between runs), so
+differences of a few points are noise.
+
+**Prompt v1** (Haiku, `effort: low`): Cochon (99 reviews, 365 pairs scored) found 122 of 139 labelled
+items (88%), but only 184 of 323 extracted items were real (57%); NPR (85 reviews, 107 pairs) found
+57 of 83 (69%), 58 of 97 real (60%). Sentiment agreed on 78% and 89% of matches. Nearly every
+rejected item restated its theme: "service", "staff" and "waiter" under Waitstaff service, "drinks"
+under Cocktails and drinks, "notifications" under Push notifications, "buffering" and "streaming"
+under Live stream buffering and connection, and, where the theme is one dish, the dish itself
+("rabbit" and "rabbit stew" under Rabbit and dumplings, "gator" under Fried alligator).
+
+**Prompt v2** said an item must be narrower than its theme and listed both kinds of restatement
+(with examples from neither dataset). Real items rose to 70% (Cochon) and 69% (NPR), but Cochon's
+recall fell to 77% (102 of 132) and the output grew by half (the model checked each item), while
+restatements of one-dish themes still led the rejections ("alligator bites" 8 times under Fried
+alligator).
+
+**The middle way, prompt v3.** Drawing the line review by review costs recall and still lets
+restatements through, and some of what it rejects is worth keeping ("pork rib" against "beef rib").
+Requiring only that an item not be the theme's exact name would let restatements in, and once their
+spellings are grouped they would top their themes and say nothing ("alligator bites" under Fried
+alligator, "service" under Waitstaff service). So extraction is permissive (v3 lists what the review
+names, dropping only people's names, verdicts and things outside the theme; code drops the theme's
+exact name), and the grouping step, which already sees a theme's whole list of names, marks the
+group that only names the theme itself; counts and the chat leave that group out of the item
+rankings. Cost is about even: a permissive prompt writes about as little as v1 (v2's output was a
+third larger), and grouping sees more names. The scorer now counts a restatement as valid and reports
+the share separately, for checking the grouping against.
