@@ -508,6 +508,13 @@ SOME_REVIEWERS = re.compile(
     r"report(?:ed|s)?|note[ds]?|praise[ds]?|like[ds]?|love[ds]?|thought|think|want(?:ed|s)?|ask(?:ed|s)?)\b",
     re.IGNORECASE,
 )
+# What follows "6 of the 8" when it counts what the reviews read say: "also praise", "say", "describe".
+# Within its clause: "7 of the 8 are negative, and they describe" and "(3 of 3) draw" are not.
+SAYING = re.compile(
+    r"[^.,;:()]{0,40}?\b(?:also\s+|still\s+|all\s+)?(?:praise|say|said|describe|mention|complain|call|note|like|"
+    r"love|blame|find|found|want|recommend|wish)\w*\b",
+    re.IGNORECASE,
+)
 EXAMPLES_ONLY = re.compile(r"\b(?:such as|for example|for instance|e\.g\.|including|among them|of them)\b", re.IGNORECASE)
 
 
@@ -585,7 +592,25 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
     sentiment's): "Four of the 10 newest reviews raise Push notifications" when by_theme gives 3. The
     line is the context, so a list item's bold theme name counts. A sentence that says "Two reviewers"
     (or reviews, people...) said something and cites reviews must cite at least that many, unless it
-    gives examples ("such as")."""
+    gives examples ("such as"). A count of what the reviews read say ("6 of the 8 also praise the
+    food", which prompt v21 asks to cite in full) must cite exactly that many; one that does is a hand
+    count of something no tag records, so it isn't held to the themes' counts (v19's "7 of the 8 still
+    praise the food" was checked against the Food theme's 1 of 8)."""
+    problems = []
+    hand_counted = set()
+    for piece in cited_pieces(QUOTED.sub('""', answer)):
+        cited = set(re.findall(r"\[r:(\d+)\]", piece))
+        text = re.sub(r"\[r:\d+\]", "", piece)
+        if EXAMPLES_ONLY.search(text):
+            continue
+        # Out of a list read (20 at most), not a tool's count of a theme ("15 of the 127 reviews mention
+        # the manager" is theme_items', and needs no citation).
+        for match in PART_OF.finditer(text):
+            part, whole = count_value(match["part"]), count_value(match["whole"])
+            if 1 < part <= whole <= 20 and SAYING.match(text, match.end()):
+                hand_counted.add(match[0])
+                if len(cited) != part:
+                    problems.append(f"{match[0]!r} citing {len(cited)}")
     sets = []
     sentiment_sets: list[tuple[int, dict[str, int]]] = []
     for result in results:
@@ -595,12 +620,13 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
             continue
         sets.extend(counted_sets(parsed))
         sentiment_sets.extend(sentiment_counted_sets(parsed))
-    problems = []
     for line in re.sub(r"\[r:\d+\]", "", QUOTED.sub('""', answer)).splitlines():
         heading = re.match(r"\s*(?:[-*]\s+)?\*\*(.+?)\*\*", line)
         for sentence in re.split(r"(?<=[.!?])\s+", line):
             context = f"{heading[1] if heading else ''} {sentence}".lower()
             for match in PART_OF.finditer(sentence):
+                if match[0] in hand_counted:
+                    continue
                 part, whole = count_value(match["part"]), count_value(match["whole"])
                 # Every set of that size naming the sentence's themes; the count must fit one of them
                 # (a list made again without a review is the same size as the first).

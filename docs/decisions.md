@@ -2976,3 +2976,31 @@ don't; what the trim showed is which faults each rule holds back. The rules foun
 fixed one at a time instead, each compared over two runs: the "apart from" example, the hand count, and
 rule 2's wording. The three v20 runs also measure the run-to-run spread on one prompt: uncounted "most"
 3 to 5, series claims 4 to 6, so a difference of one or two flags between versions is noise.
+
+### Chat prompt v21: the rules that caused faults, and a longer answer (2026-12-06)
+
+After the trimmed prompt showed v20's rules earn their place, the three found to cause faults are
+changed one by one, and the length target is raised:
+- **Length: about 200 words, not 150.** No run has met 150 (the median has been 185–206 words since
+  2 December), and an answer that gives its counts, its sources and what is untested needs the room.
+  The target now matches what a good answer takes.
+- **Rule 1's band example.** v20's "31–35%, apart from 27% in 2018" was copied for years inside the band
+  ("24–26% in 2013–2017, apart from 25% in 2014 and 2015"), and after the years check flagged v19's
+  "22–26% from 2011 to 2018" the band was narrowed to start in 2013, hiding 2012's 18%. The rule now has
+  no example and says what both faults did wrong: give a year outside a band with its own figure, never
+  start or end a band early to leave a year out, and don't name as exceptions years inside it.
+- **Rule 2's wording.** "say what they say as theirs" was repeated to users ("treat their points as
+  theirs and not as a count"). It now says to describe them as the reviews read, with how many, without
+  explaining this to the user.
+- **Rule 5's hand count.** v19 allowed counting what the reviews read say ("6 of the 8 also praise the
+  food"), and the first such count was wrong (7 of 8; all 8 did). Such a count must now cite every
+  review it counts, or be left out, so it can be checked: the miscount check now flags a count out of 20
+  or fewer, followed in its clause by a verb of saying ("also praise", "describe"), that cites a
+  different number of reviews, and no longer holds it to a theme's tags. Over the saved reports it
+  flags three: v19's "7 of the 8 still praise the food" (no citations), "3 of the 10 complain that
+  notifications can't be turned off" citing 2, and "Four of the six typical reviews praise it" citing
+  none. A first version also caught tool counts in brackets ("(3 of 3) draw only complaints") and a verb
+  beyond the count's clause; the verb must now follow within the clause.
+
+Not evaluated yet. Judging it needs two runs (the spread on one prompt is 3 to 5 uncounted "most" and
+4 to 6 series claims).

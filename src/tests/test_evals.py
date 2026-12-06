@@ -642,3 +642,18 @@ def test_a_change_whose_verb_contradicts_its_numbers_is_flagged():
     assert wrong_directions("Its negative share rose from 11% to 19%.") == []
     assert wrong_directions("It eased from 29% to 20%, and rose sharply from 4% to 31%.") == []
     assert wrong_directions("Complaints increased from 30% to 25%.") == ["increased from 30% to 25%"]
+
+
+def test_a_count_of_what_the_reviews_read_say_must_cite_each_one():
+    import json
+
+    from chat_questions import miscounted
+
+    listed = json.dumps({"listed": {"listed": 8, "by_theme": {"Food": {"positive": 1}, "Noise": {"negative": 8}}}})
+    # Cited in full: a hand count, not held to the Food theme's 1 of 8.
+    assert miscounted("3 of the 8 also praise the food [r:1][r:2][r:3].", [listed]) == []
+    # Fewer citations than the count, or none.
+    assert miscounted("3 of the 8 also praise the food [r:1][r:2].", [listed]) == ["'3 of the 8' citing 2"]
+    assert miscounted("7 of the 8 still praise the food.", [listed]) == ["'7 of the 8' citing 0"]
+    # A tool's count of a larger set needs no citation.
+    assert miscounted("The manager comes up in 15 of the 127 reviews, and 13 mention it negatively.", [listed]) == []

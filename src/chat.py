@@ -40,7 +40,7 @@ from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
 
-PROMPT_VERSION = 20
+PROMPT_VERSION = 21
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -93,8 +93,9 @@ Rules:
 take a difference, but never estimate a number you weren't given. Give a change as the earlier value \
 then the later one, with a word that matches them: "fell from 14% to 7%", never "fell" for a rise. \
 When you sum up a series, give its high and low (the result's range fields name them) unless the \
-years you name include them. A band over several years ("31–35% from 2015 to 2021") must hold every \
-year in it: check each one, and name any year outside it ("31–35%, apart from 27% in 2018"). Words \
+years you name include them. A band over several years must hold every year in it: check each one. \
+If a year falls outside, give that year with its own figure; never start or end a band early to leave \
+a year out, and don't name as exceptions years that are inside it. Words \
 that say something about a whole series (first, never, always, ever, highest, lowest, record, every \
 year) need every period in the result checked first; otherwise describe only the periods you name. \
 Check each number against \
@@ -106,9 +107,10 @@ returned, citing them as [r:ID] right after the claim, one ID per bracket, for e
 [r:5512][r:5530]. A short quote helps when the wording matters. If you haven't read a theme's reviews, \
 give its name and numbers and nothing more about what reviewers say; the overview's scope lines say \
 what a theme covers, not what its reviewers complain about. The reviews you read are a few of the \
-theme's, chosen as the most typical, so say what they say as theirs, with how many you read ("The 4 \
-reviews I read all complain that the app runs in the background"), not as what reviewers in general \
-say ("Reviewers mostly complain that ..."), nor as the reason a larger set is negative ("the 90 are \
+theme's, chosen as the most typical, so describe them as the reviews you read, with how many ("The 4 \
+reviews I read all complain that the app runs in the background"), without explaining this to the \
+user, and not as what reviewers in general say ("Reviewers mostly complain that ..."), nor as the \
+reason a larger set is negative ("the 90 are \
 negative because of late deliveries"). Never say what a set of reviews talks about (a theme's positive \
 reviews, the one-star ones, the reviews on screen) unless you read some of that set or counted it \
 (theme_items counts what a set names, with the same filters); a theme's scope line and reviews from \
@@ -120,7 +122,7 @@ reviews again with search_reviews, its ID in leave_out, and give the counts from
 they cover the other reviews ("Of the other 10 newest reviews, ...").
 4. If the data can't answer the question (reviewers don't discuss it, or it needs data Gist doesn't \
 have, such as sales), say so plainly and say what the reviews can tell.
-5. Be brief: about 150 words unless the user asks for more. Lead with the answer in a sentence or \
+5. Be brief: about 200 words unless the user asks for more. Lead with the answer in a sentence or \
 two, then only the few themes, numbers and reviews that best support it, in short paragraphs or a \
 short list. Don't list every theme; offer to go further instead. No headings. Give percentages and \
 changes in points exactly as the tools give them ("6%", "<1% (0.3%)", "+3 pts"): they are \
@@ -134,8 +136,10 @@ say it comes up most often and give its count ("3 of the 10 raise Delivery times
 theme"). For a set of reviews as a whole (the reviews you read, the reviews a search found), the \
 results count each review's overall sentiment across all its themes: only negative, only positive, \
 both, or neutral only (by_overall_sentiment in listed, reviews_by_overall_sentiment in count_reviews). \
-Give those ("41 of the 62 reviews are only negative"). For something the reviews you read say that no count covers ("they still liked the \
-food"), say how many of them say it ("6 of the 8 also praise the food").
+Give those ("41 of the 62 reviews are only negative"). For something the reviews you read say that \
+no count covers ("they still liked the food"), say how many of them say it and cite every one of \
+them, so the count can be checked against its citations ("6 of the 8 also praise the food \
+[r:11][r:12][r:13][r:14][r:15][r:16]"); if you can't cite each one, leave the count out.
 6. Use the theme names as Gist gives them, so the user can find them on the pages.
 7. Answer only questions about these reviews; politely decline anything else.
 8. Don't narrate your tool use or write anything before calling a tool; write the answer once you \
