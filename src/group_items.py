@@ -194,30 +194,82 @@ async def request_grouping(
     raise RuntimeError(f"No valid grouping after {MAX_ATTEMPTS} attempts: {last_error}")
 
 
-async def apply_grouping(db: AsyncSession, run_id: int, names: list[ItemName], grouping: Grouping) -> tuple[int, int]:
-    """Merge each group into the name it keeps and mark the restating group. Every name shown is
+@dataclass(frozen=True)
+class IdGroup:
+    """A group by item ids: the name kept, every name in the group, and whether it restates the theme."""
+    keep_id: int
+    item_ids: tuple[int, ...]
+    restates_theme: bool
+
+
+def id_groups(names: list[ItemName], grouping: Grouping) -> list[IdGroup]:
+    return [
+        IdGroup(names[group.keep - 1].id, tuple(names[number - 1].id for number in group.names), group.restates_theme)
+        for group in grouping.groups
+    ]
+
+
+async def apply_id_groups(
+    db: AsyncSession, run_id: int, shown_ids: list[int], groups: list[IdGroup], restating_ids: set[int]
+) -> tuple[int, int]:
+    """Merge each group into the name it keeps and mark the restating group; every name shown is
     recorded as seen by this run. Returns (names merged, restating roots newly marked)."""
     merged = marked = 0
-    for group in grouping.groups:
-        keep = names[group.keep - 1]
-        others = [names[number - 1].id for number in group.names if number != group.keep]
+    for group in groups:
+        others = [item_id for item_id in group.item_ids if item_id != group.keep_id]
         if others:
             await db.execute(
-                update(ThemeItem).where(ThemeItem.id.in_(others)).values(merged_into_id=keep.id, merged_in_run_id=run_id)
+                update(ThemeItem).where(ThemeItem.id.in_(others)).values(merged_into_id=group.keep_id, merged_in_run_id=run_id)
             )
             # One level deep: what was merged into a name merged now points at the kept one.
-            await db.execute(update(ThemeItem).where(ThemeItem.merged_into_id.in_(others)).values(merged_into_id=keep.id))
+            await db.execute(update(ThemeItem).where(ThemeItem.merged_into_id.in_(others)).values(merged_into_id=group.keep_id))
             merged += len(others)
-        if group.restates_theme and not keep.restates_theme:
+        if group.restates_theme and group.keep_id not in restating_ids:
             await db.execute(
-                update(ThemeItem).where(ThemeItem.id == keep.id).values(restates_theme=True, restates_in_run_id=run_id)
+                update(ThemeItem).where(ThemeItem.id == group.keep_id).values(restates_theme=True, restates_in_run_id=run_id)
             )
             marked += 1
-    await db.execute(
-        update(ThemeItem).where(ThemeItem.id.in_([name.id for name in names])).values(grouped_in_run_id=run_id)
-    )
+    await db.execute(update(ThemeItem).where(ThemeItem.id.in_(shown_ids)).values(grouped_in_run_id=run_id))
     await db.commit()
     return merged, marked
+
+
+async def apply_grouping(db: AsyncSession, run_id: int, names: list[ItemName], grouping: Grouping) -> tuple[int, int]:
+    return await apply_id_groups(
+        db, run_id, [name.id for name in names], id_groups(names, grouping),
+        {name.id for name in names if name.restates_theme},
+    )
+
+
+async def apply_report(db: AsyncSession, entity_id: int, report: dict[str, Any], report_name: str) -> tuple[AnalysisRun, int, int, list[str]]:
+    """Apply a dry run's groups (a grouping report) without asking the model again, as a run of its
+    own (so it can be undone). A theme whose grouped names are no longer all roots of it (an
+    extraction or grouping since changed them) is skipped and noted. Returns (run, names merged,
+    restating groups marked, notes)."""
+    tracked = await begin_step(db, entity_id, StepKind.GROUP_ITEMS, None)
+    merged = marked = 0
+    notes: list[str] = []
+    try:
+        for entry in report["themes"]:
+            current = {name.id: name for name in await item_names(db, entry["theme_id"])}
+            groups = [IdGroup(group["keep_id"], tuple(group["item_ids"]), group["restates_theme"]) for group in entry["groups"]]
+            if any(item_id not in current for group in groups for item_id in group.item_ids):
+                notes.append(f"{entry['theme']} skipped: its names changed since the report")
+                continue
+            shown = [item_id for item_id in entry["shown_ids"] if item_id in current]
+            restating = {item_id for item_id, name in current.items() if name.restates_theme}
+            theme_merged, theme_marked = await apply_id_groups(db, tracked.run.id, shown, groups, restating)
+            merged += theme_merged
+            marked += theme_marked
+    except Exception as error:
+        await tracked.fail(db, error)
+        raise
+    await tracked.succeed(
+        db, outcome="applied",
+        warnings="; ".join([f"applied {report_name} (run {report.get('run_id')}'s proposals): {merged} names merged, "
+                            f"{marked} restating groups marked", *notes]),
+    )
+    return tracked.run, merged, marked, notes
 
 
 async def run_grouping(
@@ -287,16 +339,20 @@ async def undo_grouping(db: AsyncSession, run_id: int) -> int:
 
 
 def grouping_report(outcome: GroupingOutcome) -> list[dict[str, Any]]:
-    """Each theme's groups by name, for checking by hand."""
+    """Each theme's groups by name, to check by hand, and by item id, to apply later (apply_report)."""
     return [
         {
             "theme": grouped.theme_name,
+            "theme_id": grouped.theme_id,
             "names": len(grouped.names),
+            "shown_ids": [name.id for name in grouped.names],
             "groups": [
                 {
                     "keep": grouped.names[group.keep - 1].name,
                     "restates_theme": group.restates_theme,
                     "names": [f"{grouped.names[n - 1].name} ({grouped.names[n - 1].reviews})" for n in group.names],
+                    "keep_id": grouped.names[group.keep - 1].id,
+                    "item_ids": [grouped.names[n - 1].id for n in group.names],
                 }
                 for group in grouped.groups
             ],

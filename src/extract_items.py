@@ -20,6 +20,7 @@ Usage (from src/):
     python extract_items.py <entity_id> [--limit N] [--seed A] [--model M] [--dry-run] [--group]
     python extract_items.py <entity_id> --review-ids evals/cochon_dev_ids.txt
     python extract_items.py <entity_id> --group-only [--dry-run]
+    python extract_items.py --from-report src/items/entity11_grouping_run123_....json
     python extract_items.py --undo-group RUN_ID
 
 Without --review-ids, items are saved (theme_items, review_items) as each chunk finishes, with an
@@ -29,7 +30,8 @@ become established or reached the candidate threshold. --limit takes a reproduci
 --review-ids extracts exactly the listed reviews, always as a dry run (nothing saved), for scoring
 against the hand-labelled sets (evals/items.py); --dry-run makes any run one. Every run writes a report
 to src/items/ (git-ignored: it holds review text). --group groups each theme's item names after
-extracting (group_items.py), and --group-only groups without extracting.
+extracting (group_items.py), and --group-only groups without extracting; with --dry-run they only
+propose, and --from-report applies a proposal's report later without asking the model again.
 """
 import argparse
 import asyncio
@@ -595,6 +597,20 @@ async def main(
     await engine.dispose()
 
 
+async def apply_grouping_report(path: Path) -> None:
+    from group_items import apply_report
+
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if not report.get("dry_run"):
+        raise SystemExit(f"{path.name} is the report of a grouping that was already applied.")
+    async with async_session_maker() as db:
+        run, merged, marked, notes = await apply_report(db, report["entity"]["id"], report, path.name)
+    print(f"Grouping run {run.id}: applied {path.name}, {merged} names merged, {marked} restating groups marked.")
+    for note in notes:
+        print(f"  {note}")
+    await engine.dispose()
+
+
 async def undo(run_id: int) -> None:
     from group_items import undo_grouping
 
@@ -615,9 +631,14 @@ if __name__ == "__main__":
     parser.add_argument("--group", action="store_true", help="group each theme's item names after extracting")
     parser.add_argument("--group-only", action="store_true", help="group item names without extracting")
     parser.add_argument("--undo-group", type=int, metavar="RUN_ID", help="clear a grouping run's merges and marks")
+    parser.add_argument("--from-report", type=Path, metavar="PATH",
+                        help="apply a grouping dry run's report (src/items/*_grouping_run*.json) without asking the model again")
     args = parser.parse_args()
     if args.undo_group is not None:
         asyncio.run(undo(args.undo_group))
+        raise SystemExit
+    if args.from_report is not None:
+        asyncio.run(apply_grouping_report(args.from_report))
         raise SystemExit
     if args.entity_id is None:
         parser.error("Give an entity id.")

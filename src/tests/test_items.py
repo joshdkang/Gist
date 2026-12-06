@@ -200,3 +200,29 @@ def test_a_grouping_is_checked():
     ):
         with pytest.raises(ValueError):
             check(bad)
+
+async def test_a_grouping_dry_run_is_applied_later_from_its_report(db, seeded):
+    entity = await entity_of(db, seeded)
+
+    def service_items(theme_name: str) -> list[dict]:
+        return [{"name": "waiter", "sentiment": "positive"}, {"name": "server", "sentiment": "positive"},
+                {"name": "bartender", "sentiment": "negative"}] if theme_name == "Service" else []
+
+    await extract.run_extraction(db, ExtractionClient(service_items), entity)
+    client = GroupingClient(lambda numbers: [(["waiter", "server"], "waiter", True)])
+    proposed_run, outcome = await grouping.run_grouping(db, client, entity, [seeded.service.id], dry_run=True)
+    assert outcome.merged == 0 and all(not name.restates_theme for name in await grouping.item_names(db, seeded.service.id))
+    report = {"entity": {"id": seeded.entity_id}, "run_id": proposed_run.id, "dry_run": True,
+              "themes": grouping.grouping_report(outcome)}
+
+    run, merged, marked, notes = await grouping.apply_report(db, seeded.entity_id, report, "report.json")
+    assert (merged, marked, notes) == (1, 1, [])
+    names = await grouping.item_names(db, seeded.service.id)
+    assert [(name.name, name.restates_theme) for name in names] == [("bartender", False), ("waiter", True)]
+
+    # Applying it again finds names that are no longer roots, and skips the theme.
+    _, merged, _, notes = await grouping.apply_report(db, seeded.entity_id, report, "report.json")
+    assert merged == 0 and notes == ["Service skipped: its names changed since the report"]
+    await grouping.undo_grouping(db, run.id)
+    assert len(await grouping.item_names(db, seeded.service.id)) == 3
+
