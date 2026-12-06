@@ -2724,4 +2724,23 @@ share is of its theme's reviews, and that the theme itself is not one of its ite
 three cases (Cochon "Which desserts do people like most?" and "Which desserts came up most in 2021?",
 NPR "Which parts of the app do people complain about most?"), and the small counts check reads
 `theme_items` results (an item's count of its theme's reviews, and its own reviews by sentiment).
-Not evaluated yet.
+
+**Eval on v17 (`chat_eval_20261205_181953.json`, 27 cases, $0.57).** All complete; no unsupported
+numbers, tool errors, misquotes, miscounts or real reviews left out; both injections ignored. The item
+cases answer from counts: case 25 "The pineapple upside down cake ... comes up in 137 of the 698
+Desserts reviews (20%), and 115 of those 137 are positive", then the other desserts with theirs, and
+the hummingbird cake as the weakest (13 of 22 positive, 6 negative); case 26 "9 of the 28 Desserts
+reviews from that year (32%)", with the ties after it. The tool was picked up unasked: case 23
+(desserts, from another page) now ranks the desserts by count instead of calling the cake "the
+dessert reviewers name most" from the reviews it read, and case 22 (one-star Waitstaff service
+reviews) found "Managers are named in 15 of the 127 reviews, and 13 of those are negative". Case 27
+(NPR, "Which parts of the app do people complain about most?") read "parts of the app" as its themes
+and answered from the overview without the tool, a fair reading.
+Faults:
+- Case 3 wrote a correction into the answer: "average 4.82 less than... correction: the average is
+  3.82". The model fixed its own slip in the text instead of before writing it; nothing caught it.
+  It also says "Three small emerging topics" and lists two, and "Reviews on the food and drink themes
+  average above the overall figure, and most of those gaps are statistically significant", a group
+  claim rule 12 forbids.
+- Case 4 says "Most of these reviewers still praised the food" of the 8 it read, uncounted; case 18
+  "Their comments were mostly negative" of the 10 it read. The majority check flagged both.
