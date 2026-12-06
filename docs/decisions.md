@@ -3166,4 +3166,28 @@ corrections fixed a real fault, none made an answer wrong, one lost a caveat.
   a note on the message), to measure whether the instruction holds; on the saved corrections it lists
   that caveat and three rewrites tied to a fix (a list restructured around the corrected sentence), so
   it is a measure to read, not a reason to undo a correction.
-Not evaluated yet.
+**Measured.** Haiku on the labelled set with the calls (`verify_20261206_145106.json`): 23 of the 38
+found (v1: 26), 2 false alarms (v1: 4). The faults found differ run to run (5 lost, 2 gained, among
+them "fell from 13% to 16%", which the code checks catch anyway), so recall is within the check's own
+variation; the false alarms halved. Two full eval runs (`chat_eval_20261206_145817.json`, $0.84,
+10 corrected; `chat_eval_20261206_150612.json`, $0.81, 13 corrected; median 12 and 15 seconds):
+- **20 of the 23 corrections fixed a real fault**, several only the calls made checkable: "170 reviews
+  mention it" for a search filtered to negative reviews (corrected, with a caveat that the 4.19 overall
+  average isn't comparable); "96 are negative" said of 127 when it is of the 107 naming the service in
+  general. Others: "two exceptions … 2019, at 19%" inside its 18–26% band; "the one big theme where
+  positive reviews outnumber negative"; six lower-rating themes when the summary counts seven; a list of
+  the highest positive shares missing two; "3 of the 4 fault the cake" (2); "roughly half to 60%"
+  against 68% and 63%; "the order above reflects" an order the table doesn't have; "Smaller themes are
+  also mostly negative"; the overall sentiment count read as food praise, now "All 8 reviews I read
+  also praise the food" with all 8 cited.
+- **No false alarm from a missing call** (v1's two kinds are gone).
+- **One new kind of false alarm:** "far older than today's date (2026-12-06)" flagged as a date in no
+  source; the chat model gets today's date with the question, the check doesn't. The correction
+  removed the remark. The check should get the question's date.
+- **The range check's known false flag (a 0% low written as "none")** reached two corrections, which
+  added the range ("from a low of 0% in 2017 to a high of 3% in 2015"): harmless, not wrong.
+- **Fix 2 held:** no caveat or offer was lost. `changed_unasked` listed 5 sentences, all ones tied to a
+  correction ("concentrate in four themes" when a fifth was added; "Only 12 are only negative" merged
+  into the corrected count).
+- **Got through:** "Most of these reviewers still praised the food" (run 1, case 4), uncounted, of the
+  reviews read. The eval's other majority flags are claims its counts or the overview support.
