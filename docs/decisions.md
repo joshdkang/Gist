@@ -2847,4 +2847,27 @@ lists are short.
 Over the saved reports the fixed checks drop exactly the three false flags of the v18 run, and no
 true one.
 
-Not evaluated yet.
+**Eval on v19 (`chat_eval_20261205_214947.json`, 27 cases, $0.63).** All complete; no unsupported
+numbers, tool errors, self-corrections, list count mismatches or real reviews left out; both
+injections ignored.
+- **The overall sentiment counts were used where they were meant for.** Case 18: "Of those 62, 45 are
+  only negative and 6 are only positive" (v18: "mostly about problems", uncounted). Case 22: "Of these
+  127, 88 are only negative, 38 are both positive and negative, and 1 is only positive" (v18: "Most of
+  them are plainly about bad service"). Case 24: "3 of the 5 are only negative and 2 are both". Case 4
+  gives them for the 136 noise reviews (101 both, 12 only negative, 23 only positive).
+- **Hand counts of what the reviews read say:** case 4 gives "7 of the 8 still praise the food" where
+  v18 said "Most of them"; all 8 do (review 52685's "The food was tasty" was missed), so the count
+  is off by one, the risk counting by hand was allowed with. The miscount check flagged it, for the
+  wrong reason (it compared it with the Food theme's tags, 1 of 8). Case 8 says "the problems are
+  slowness, inattention and feeling rushed" without "most".
+- **Uncounted claims left:** case 4 "Those positive reviews are mostly about decor and vibe", about
+  the 1,224 positive Atmosphere and noise reviews, none of which it read: unsupported, and the
+  majority check let it pass on "1,224 of them" in the sentence before. Case 22 "negative mostly
+  because of slow, inattentive or rude service", the 8 read taken for the 127. Case 23's "Other
+  desserts get mostly positive mentions:" and case 24's "the reviews mostly raise problems" are backed
+  by the counts given (each listed dessert over half positive; 5 of 5 with a complaint), which the
+  check can't add up.
+- **Repeats:** case 8's trend turn gives "49% to 60% across 2010–2019" (2014 was 48%) and "22–26% from
+  2011 to 2018" (2012 was 18%), and leaves out 2008's 40%; case 8 quotes "in and out" where the review
+  has "in an out" (a typo fixed inside a quote). Case 16's flag is the known false one.
+
