@@ -307,7 +307,7 @@ class ThemeItem(Base):
     for one item by `merged_into_id`, one level deep and reversibly, as consolidation merges
     candidates; counts follow the root. `restates_theme` on a root marks the group of names that only
     name the theme itself ("alligator bites" under a theme about fried alligator), which item counts
-    leave out of the rankings."""
+    list on its own instead of ranking it among the items."""
     __tablename__ = "theme_items"
     __table_args__ = (Index("uq_theme_items_theme_name", "theme_id", sql_text("lower(name)"), unique=True),)
 

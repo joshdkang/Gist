@@ -10,8 +10,9 @@ consistent where deciding it review by review was not (docs/decisions.md, "Items
 A group is applied as consolidation applies one (consolidate_themes.py): the kept name's row is the
 root, the others point at it by `merged_into_id` (one level deep: anything merged into them moves to
 the root), and `merged_in_run_id` records the run, so undo_grouping can clear it. Mentions are never
-moved; counts follow the mapping. The restating group's root gets `restates_theme`, which item
-counts leave out of the rankings.
+moved; counts follow the mapping. The restating group's root gets `restates_theme`: item counts
+list that group on its own, by name and count, instead of ranking it among the items, so a wrong mark
+costs ranking order, not information.
 
 A theme is due when enough of its names (roots) have never been seen by a grouping: every theme with
 new names on a backfill, at least MIN_NEW_NAMES of them in the worker.

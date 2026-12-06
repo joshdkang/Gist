@@ -2645,8 +2645,8 @@ spellings are grouped they would top their themes and say nothing ("alligator bi
 alligator, "service" under Waitstaff service). So extraction is permissive (v3 lists what the review
 names, dropping only people's names, verdicts and things outside the theme; code drops the theme's
 exact name), and the grouping step, which already sees a theme's whole list of names, marks the
-group that only names the theme itself; counts and the chat leave that group out of the item
-rankings. Cost is about even: a permissive prompt writes about as little as v1 (v2's output was a
+group that only names the theme itself, which counts and the chat list on their own rather than
+among the items (see below for why not left out). Cost is about even: a permissive prompt writes about as little as v1 (v2's output was a
 third larger), and grouping sees more names. The scorer now counts a restatement as valid and reports
 the share separately, for checking the grouping against.
 
@@ -2675,3 +2675,36 @@ only names the theme itself; the kept name's row is the root, the others point a
 be undone. It is told to keep different things apart however close ("pork ribs" and "beef ribs"), and
 to leave names apart when unsure, since a wrong merge hides an item while a missed one only splits a
 count. Not yet run on real names.
+
+**The backfill (Cochon and NPR).** Extraction with prompt v3 saved every review-theme pair: Cochon
+4,384 reviews and 19,641 pairs (3,824 item names, 17,547 mentions; 2.62M input and 1.00M output Haiku
+tokens), NPR 1,400 reviews and 2,215 pairs (309,000 and 142,000 tokens), with no failures.
+
+**Grouping v1 to v3.** Each was a dry run on every theme, read before anything was applied (Sonnet,
+about $0.72 to $0.86 a run on Cochon's 81 themes and $0.16 to $0.20 on NPR's 20).
+- v1 merged wordings well ("pineapple upside down cake" with seven variants, 137 reviews; "busser",
+  "busboy", "bus boy") and kept different things apart, but left forms and members of a theme's subject
+  as items: "alligator bites" (145) would have topped Fried alligator, and "servers", "waiter" and
+  "waitress" topped Waitstaff service while "staff" was marked as the theme itself.
+- v2 said that, for a theme about one thing, that thing in any form or cut restates it, and that, for a
+  theme about a group of people, any name for its members does; it also folded opinionated names
+  ("fast service", "slow service") into the aspect they speak of under the most neutral name. Both
+  cases came right, but under Host stand and wait times it marked "hostess" (160) as the theme
+  itself, hiding one of that theme's main complaints, where v1 had marked "wait".
+- v3 said that only a name for the whole theme restates it, and that a name for one of several things a
+  theme covers is an item. Price and portions then had no restating group (price and portions both
+  items), but Host stand and wait times still had "hostess" marked, Atmosphere and noise had
+  "atmosphere" and "vibe", and Interface design had taken "layout" and "look" in, which v2 had kept
+  as items.
+So the mark is steady for a theme about one thing (Fried alligator, Smoked ribs) or one group of
+people (Waitstaff service), and for plain restatements ("notifications", "streaming", "dessert
+menu"), and unsteady for themes with two subjects or a common word for a name; more rules moved the
+errors around. v3 was applied (runs 2861 and 2862: 1,601 and 545 names merged, 72 and 19 groups
+marked), and nothing is hidden on its account: item counts list the restating group on its own, by
+name and count ("named as the theme itself: hostess 160"), rather than dropping it, so a wrong mark
+costs ranking order, not information. People's names (a server named in one or two reviews) are kept
+as items: they cause no other problem.
+
+Grouping v1 showed a theme's 400 most common names, and every later grouping would have shown the same
+400, so the rarer names of the largest theme (Cocktails and drinks, 519) would never have been
+grouped. Every name is now sent; the largest list is well within one request.
