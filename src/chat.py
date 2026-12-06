@@ -46,7 +46,7 @@ from rating_stats import rating_summary
 from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
-from verify_answer import CheckOutcome, check_answer
+from verify_answer import CheckOutcome, check_answer, plain
 
 PROMPT_VERSION = 21
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
@@ -498,9 +498,39 @@ CORRECTION = """\
 Before your answer is shown, a check compared it with the overview and the tool results and found \
 the problems below. For each one, if its evidence shows the sentence is wrong, correct the sentence \
 from the results or remove it; if the evidence doesn't show it wrong, keep the sentence as it is. \
-Change nothing else and don't mention the check. Write the whole answer again.
+Change the sentences these problems name, and any sentence that depends on one of them: one that \
+leads into it, explains it or repeats it, and would no longer make sense or would contradict the \
+correction if left as it was (a list may also gain the line it was missing). Keep every other \
+sentence exactly as you wrote it, word for word; above all, keep caveats about what the data can't \
+show, and offers to go further. Don't mention the check. Write the whole answer again.
 
 {problems}"""
+
+
+def finding_fragment(finding: str) -> str:
+    """The answer's words a code finding quotes ("'3 of the 8' citing 2" quotes "3 of the 8"), or the
+    finding itself when it quotes none ("fell from 13% in 2014 to 16%")."""
+    quoted = re.search(r"'([^']+)'", finding)
+    return quoted.group(1) if quoted else finding
+
+
+def dropped_sentences(draft: str, answer: str, flagged: list[str]) -> list[str]:
+    """The draft's sentences that no problem named and the answer no longer contains: what a
+    correction changed beyond what it was asked to (one deleted a caveat in the first eval runs).
+    Some of these are right to change, a sentence that depended on a corrected one ("Note that 2015
+    was a rise" once "fell" became "rose"), so the list is for reading, never for undoing."""
+    named = [plain(fragment).rstrip(".") for fragment in flagged if plain(fragment)]
+    kept_text = plain(answer)
+    dropped = []
+    for line in draft.splitlines():
+        for sentence in re.split(r"(?<=[.!?])\s+", line):
+            text = plain(sentence).rstrip(".")
+            if len(text) < 12 or text in kept_text:
+                continue
+            if any(fragment in text or text in fragment for fragment in named):
+                continue
+            dropped.append(sentence.strip())
+    return dropped
 
 
 def correction_request(code: list[tuple[str, str]], problems) -> str:
@@ -541,6 +571,7 @@ async def check_and_correct(
             check_answer(
                 client, check_model, question, on_screen, overview, context.results, draft,
                 [(turn.question, turn.answer) for turn in history],
+                [call for call in record.tool_calls if not call["error"]],   # one per result
             ),
             settings.chat_verify_timeout_seconds,
         )
@@ -588,6 +619,11 @@ async def check_and_correct(
         return
     record.draft = draft
     record.verification["corrected"] = True
+    flagged = [finding_fragment(finding) for _, finding in code] + [problem.sentence for problem in outcome.problems]
+    dropped = dropped_sentences(draft, record.text, flagged)
+    record.verification["changed_unasked"] = dropped
+    if dropped:
+        record.notes.append(f"The correction also changed {len(dropped)} sentences no problem named.")
 
 
 def keep_citations(text: str, allowed: set[int]) -> tuple[str, list[int], list[int]]:

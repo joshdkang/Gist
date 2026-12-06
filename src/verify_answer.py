@@ -10,6 +10,7 @@ can show are wrong, each with the evidence; chat.py has the chat model correct t
 The request uses structured output (a JSON schema from the Pydantic model) like the analysis steps.
 """
 import enum
+import json
 import re
 import time
 from dataclasses import dataclass, field
@@ -18,7 +19,7 @@ from typing import Any
 from anthropic import AsyncAnthropic, transform_schema
 from pydantic import BaseModel, ValidationError
 
-PROMPT_VERSION = 1  # see docs/decisions.md
+PROMPT_VERSION = 2  # see docs/decisions.md
 MAX_OUTPUT_TOKENS = 4000
 
 # Dollars per million tokens: input, output.
@@ -55,7 +56,9 @@ SYSTEM = """\
 You check a draft answer before it is shown to a user. The answer is about the reviews of one thing \
 (a product, an app, a place, a service) and was written by an assistant from two sources only: the \
 overview of the reviews' themes, and the results of the tools it called. You get the question, \
-what the user had on screen, both sources and the draft. List every sentence of the draft that the \
+what the user had on screen, both sources and the draft. Each tool result comes after the call that \
+made it, the tool's name and input: the input says what the result covers (a search's words, a sort, \
+a rating or period filter, reviews left out of a list). List every sentence of the draft that the \
 sources show is wrong or don't support, with the evidence. List nothing else.
 
 Look for these problems:
@@ -127,8 +130,12 @@ def in_draft(sentence: str, draft: str) -> bool:
 
 def check_message(
     question: str, on_screen: str, overview: str, results: list[str], draft: str,
-    earlier: list[tuple[str, str]] = (),
+    earlier: list[tuple[str, str]] = (), calls: list[dict] | None = None,
 ) -> str:
+    """The check's request. `calls` are the calls that produced the results, one for one (the
+    successful ones: a failed call has no result): with them each result is labelled with its tool
+    and input, so the check knows that a second list left a review out, or that a search was sorted
+    by rating (two false alarms in the first eval runs came from not knowing)."""
     parts = []
     if earlier:
         parts.append("Earlier in the conversation (context; its figures may be repeated):\n" + "\n\n".join(
@@ -139,8 +146,13 @@ def check_message(
         parts.append(f"On screen: {on_screen}")
     parts.append(f"Overview:\n{overview}")
     if results:
-        parts.append("Tool results, in the order they were called:\n" + "\n\n".join(
-            f"[{number}] {result}" for number, result in enumerate(results, 1)
+        labels = (
+            [f"{call['name']}({json.dumps(call['input'], ensure_ascii=False)})" for call in calls]
+            if calls is not None and len(calls) == len(results) else [""] * len(results)
+        )
+        parts.append("Tool results, in the order they were called, each after its call:\n" + "\n\n".join(
+            f"[{number}] {label}\n{result}" if label else f"[{number}] {result}"
+            for number, (label, result) in enumerate(zip(labels, results), 1)
         ))
     else:
         parts.append("Tool results: none (the draft was written from the overview).")
@@ -157,6 +169,7 @@ async def check_answer(
     results: list[str],
     draft: str,
     earlier: list[tuple[str, str]] = (),
+    calls: list[dict] | None = None,
 ) -> CheckOutcome:
     """The draft's problems. Never raises for a bad answer: the error is recorded and the problems
     are empty, so the caller shows the draft unchecked."""
@@ -166,7 +179,7 @@ async def check_answer(
         model=model,
         max_tokens=MAX_OUTPUT_TOKENS,
         system=SYSTEM,
-        messages=[{"role": "user", "content": check_message(question, on_screen, overview, results, draft, earlier)}],
+        messages=[{"role": "user", "content": check_message(question, on_screen, overview, results, draft, earlier, calls)}],
         output_config={"format": {"type": "json_schema", "schema": transform_schema(Verification)}},
     )
     if "sonnet" in model or "opus" in model:

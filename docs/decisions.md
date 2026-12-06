@@ -3146,3 +3146,24 @@ Every correction was read against its draft:
 The eval's own flags on the corrected drafts against their answers (6 to 5, 9 to 7) say little: they
 are mostly its weak majority and series flags. Reading the corrections is the measure: 17 of 21
 corrections fixed a real fault, none made an answer wrong, one lost a caveat.
+
+**Two fixes from the eval runs.**
+- **The check sees each call with its result (verification prompt v2).** Two of the three false alarms
+  came from the check seeing results but not the calls behind them: a second list of newest reviews
+  made with `leave_out` (the planted review) read as contradicting the first, and a search sorted by
+  lowest rating read as an unsupported claim. Each result is now labelled with its tool and input (the
+  successful calls line up one for one with the results, checked over 936 saved turns; the labels are
+  left off if they don't), and the prompt says the input tells what a result covers.
+- **The correction may change only the sentences named.** One correction deleted a caveat no problem
+  named ("I didn't count how often it comes up in other wording") though told to change nothing else.
+  The request now says to change the sentences the problems name and any sentence that depends on one
+  (leads into it, explains it or repeats it, and would no longer make sense or would contradict the
+  correction left as it was), and to keep every other sentence word for word, above all caveats about
+  what the data can't show and offers to go further. A first version allowed only the named sentences
+  to change; that would have kept "Note that 2015 was a rise" after "fell" became "rose" (case 19), a
+  sentence the fix made stale, so sentences that depend on a corrected one may change too.
+  Code then records any unnamed sentence the answer no longer has (`verification.changed_unasked`, and
+  a note on the message), to measure whether the instruction holds; on the saved corrections it lists
+  that caveat and three rewrites tied to a fix (a list restructured around the corrected sentence), so
+  it is a measure to read, not a reason to undo a correction.
+Not evaluated yet.

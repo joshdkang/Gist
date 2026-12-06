@@ -655,6 +655,7 @@ async def test_a_draft_the_check_faults_is_corrected_before_it_is_shown(call, db
     request_text = correction["messages"][-1]["content"][-1]["text"]
     assert wrong in request_text and "fell from 13% in 2014 to 16%" in request_text
     assert [finding["finding"] for finding in message.verification["code_findings"]] == ["fell from 13% in 2014 to 16%"]
+    assert message.verification["changed_unasked"] == []    # "Service is steady." kept word for word
 
 
 async def test_a_failed_check_shows_the_draft_and_says_so(call, db, seeded, chat_setup, monkeypatch):
@@ -679,3 +680,31 @@ async def test_a_failed_correction_shows_the_draft(call, db, seeded, chat_setup,
     message = await saved_answer(db, events)
     assert message.draft is None and message.verification["corrected"] is False
     assert "The correction failed" in message.error
+
+
+def test_the_check_sees_each_result_after_the_call_that_made_it():
+    from verify_answer import check_message
+
+    calls = [{"name": "search_reviews", "input": {"sort": "lowest", "limit": 6}, "error": False}]
+    message = check_message("Q?", "", "Overview.", ['{"listed":{"listed":6}}'], "Draft.", calls=calls)
+    assert '[1] search_reviews({"sort": "lowest", "limit": 6})\n{"listed":{"listed":6}}' in message
+    # Calls that don't match the results one for one are left out rather than misattributed.
+    assert "search_reviews" not in check_message("Q?", "", "Overview.", ["{}", "{}"], "Draft.", calls=calls)
+
+
+def test_a_correction_may_change_only_the_sentences_named():
+    from chat import correction_request, dropped_sentences, finding_fragment
+    from verify_answer import Problem
+
+    flagged = Problem(sentence="It fell from 13% to 16%.", kind="series statement a period contradicts",
+                      what_is_wrong="A rise.", evidence="13%, 16%")
+    request = correction_request([("a count", "'3 of the 8' citing 2")], [flagged])
+    assert "word for word" in request and "depends on one of them" in request and "It fell from 13% to 16%." in request
+    assert finding_fragment("'3 of the 8' citing 2") == "3 of the 8"
+    assert finding_fragment("fell from 13% in 2014 to 16%") == "fell from 13% in 2014 to 16%"
+    draft = "It fell from 13% to 16%. 3 of the 8 praise it [r:1][r:2]. I didn't count other wording."
+    kept = "It rose from 13% to 16%. 3 of the 8 praise it [r:1][r:2][r:3]. I didn't count other wording."
+    assert dropped_sentences(draft, kept, ["It fell from 13% to 16%.", "3 of the 8"]) == []
+    # A caveat no problem named, deleted by the correction, is reported.
+    lost = "It rose from 13% to 16%. 3 of the 8 praise it [r:1][r:2][r:3]."
+    assert dropped_sentences(draft, lost, ["It fell from 13% to 16%.", "3 of the 8"]) == ["I didn't count other wording."]

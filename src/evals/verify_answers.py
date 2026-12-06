@@ -132,6 +132,7 @@ async def run(models: list[str], set_path: Path) -> None:
             outcome = await check_answer(
                 client, model, turn["question"], screens[item["case"], item["turn"]], built[case.entity_id][0],
                 turn["tool_results"], turn["answer"], earlier,
+                [call for call in turn["tool_calls"] if not call["error"]],
             )
         return item, outcome
 
