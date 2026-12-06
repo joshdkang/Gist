@@ -9,7 +9,9 @@ reached the ceiling.
 The answer streams as server-sent events:
 
 - `conversation` {id}: first, so a new conversation's id is known straight away
-- `tool` {name, label}: a tool has started (the label is for showing, such as "Comparing periods")
+- `tool` {name, label}: a tool has started (the label is for showing, such as "Comparing periods"),
+  or, with the answer check on, a stage of it: "Writing the answer", "Checking the answer" and, when
+  the check found problems, "Correcting the answer"; the checked answer then comes as `text`
 - `text` {delta}: the next piece of the answer
 - `discard` {}: the text sent so far was written before a tool call ("Let me look at..."), not the
   answer; clear it. Comes before that round's `tool` events, and the answer is the text after it.
@@ -215,6 +217,7 @@ async def delete_conversation(
     await db.execute(
         update(ChatMessage).where(ChatMessage.conversation_id == conversation.id).values(
             content="", cited_review_ids=[], tool_calls=[], error=None, feedback_comment=None,
+            draft=None, verification=None,
         )
     )
     await db.commit()
@@ -291,6 +294,7 @@ async def ask(
             input_tokens=record.input_tokens, output_tokens=record.output_tokens,
             cache_write_tokens=record.cache_write_tokens, cache_read_tokens=record.cache_read_tokens,
             cost_usd=record.cost, tool_calls=record.tool_calls,
+            draft=record.draft, verification=record.verification,
         )
         db.add(message)
         await db.commit()
@@ -302,7 +306,8 @@ async def ask(
         failure: str | None = None
         try:
             async for event in answer_question(
-                client, context, overview, history, body.question, record, today(), on_screen
+                client, context, overview, history, body.question, record, today(), on_screen,
+                check_model=settings.chat_verify_model if settings.chat_verify else None,
             ):
                 if isinstance(event, TextDelta):
                     yield sse("text", {"delta": event.text})

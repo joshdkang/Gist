@@ -440,6 +440,9 @@ class ChatMessage(Base):
     cache_read_tokens: Mapped[int] = mapped_column(default=0)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 6), default=0)
     tool_calls: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    # The answer check: the draft when the check had it corrected, and what the check found and cost.
+    draft: Mapped[str | None] = mapped_column(Text)
+    verification: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     feedback: Mapped[ChatFeedback | None] = mapped_column(string_enum(ChatFeedback))
     feedback_comment: Mapped[str | None] = mapped_column(Text)
     feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

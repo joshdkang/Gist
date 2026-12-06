@@ -4,7 +4,11 @@ Retrieval is tool use over the result endpoints (chat_tools.py) rather than a se
 text, so the numbers in an answer are the numbers on the pages. Sonnet gets a system prompt with the
 rules and an overview of the entity (its themes with counts, its ratings, its date range), the last
 few turns of the conversation as text, and the question; it calls tools as it needs and writes the
-answer, which streams to the user as it is written.
+answer. With the answer check on (the default), that answer is a draft: it is held, checked against
+the overview and the tool results (answer_checks.py in code, verify_answer.py with a cheaper model),
+and, when the check finds problems, the chat model corrects the sentences flagged before the answer
+streams to the user; the user sees progress lines meanwhile. With it off, the answer streams as it is
+written.
 
 This module has no HTTP in it: `answer_question` yields events, and routers/chat.py turns them into
 a server-sent event stream and saves the result. See "A chat assistant over the results" in
@@ -20,6 +24,7 @@ change, and a breakpoint on it caches the tools and the system prompt together. 
 on the newest message lets each later round of the loop read the earlier rounds from the cache.
 Anything that changes per request (today's date, what is on screen) goes in the question's turn, not the system prompt.
 """
+import asyncio
 import json
 import re
 from collections.abc import AsyncIterator
@@ -28,10 +33,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+import anthropic
 from anthropic import AsyncAnthropic
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from answer_checks import code_findings
 from chat_tools import TOOLS_BY_NAME, ToolContext, percent, run_tool, tool_definitions
 from config import settings
 from models import ChatMessage, ChatRole, ChatStatus, Entity, Review, Theme, ThemeKind
@@ -39,6 +46,7 @@ from rating_stats import rating_summary
 from routers.themes import list_themes
 from schemas import ChatPage, ChatView
 from search import SearchMode
+from verify_answer import CheckOutcome, check_answer
 
 PROMPT_VERSION = 21
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
@@ -284,6 +292,8 @@ class AnswerRecord:
     cache_write_tokens: int = 0
     cache_read_tokens: int = 0
     notes: list[str] = field(default_factory=list)
+    draft: str | None = None                    # the draft, when the check had it corrected
+    verification: dict[str, Any] | None = None  # what the check found and cost
 
     @property
     def text(self) -> str:
@@ -302,6 +312,8 @@ class AnswerRecord:
             self.input_tokens * prices.input + self.output_tokens * prices.output
             + self.cache_write_tokens * prices.cache_write + self.cache_read_tokens * prices.cache_read
         ) / 1_000_000
+        if self.verification:   # the check's own model and tokens are in its record
+            dollars += self.verification.get("cost_usd", 0)
         return Decimal(str(round(dollars, 6)))
 
 
@@ -403,12 +415,17 @@ async def answer_question(
     record: AnswerRecord,
     today: date,
     on_screen: str = "",
+    check_model: str | None = None,
 ) -> AsyncIterator[ChatEvent]:
     """Answer the question, yielding the text as it is written and each tool as it starts. Only the
     last round's text is the answer: when a round ends in tool calls, its text is dropped and
     TextDiscarded tells the caller to clear what it showed. The text,
     tool calls and tokens accumulate in `record` as they happen, so the caller can save an answer
-    that was cut off. Raises AnswerFailed for a refusal or an answer that couldn't finish."""
+    that was cut off. Raises AnswerFailed for a refusal or an answer that couldn't finish.
+
+    With a check_model, no text is yielded as it is written: the last round's text is a draft, which
+    is checked and, if need be, corrected (check_and_correct) before the answer is yielded; a
+    progress event marks each stage."""
     messages: list[dict[str, Any]] = []
     for turn in history:
         messages.append({"role": "user", "content": turn.question})
@@ -416,6 +433,7 @@ async def answer_question(
     messages.append({"role": "user", "content": question_turn(question, today, on_screen)})
     tools = tool_definitions()
     system = system_blocks(overview)
+    holding = check_model is not None
 
     for round_number in range(MAX_TOOL_ROUNDS + 1):
         last_round = round_number == MAX_TOOL_ROUNDS
@@ -431,8 +449,11 @@ async def answer_question(
             async for event in stream:
                 if event.type != "text" or not event.text:
                     continue
+                if holding and not record.parts:
+                    yield ToolStarted("draft", "Writing the answer")
                 record.parts.append(event.text)
-                yield TextDelta(event.text)
+                if not holding:
+                    yield TextDelta(event.text)
             response = await stream.get_final_message()
         record.add_usage(response.usage)
 
@@ -442,6 +463,12 @@ async def answer_question(
         if not tool_uses:
             if response.stop_reason == "max_tokens":
                 record.notes.append("The answer reached max_tokens.")
+            if holding:
+                async for event in check_and_correct(
+                    client, check_model, context, overview, history, question, on_screen, record,
+                    messages, response, system, tools,
+                ):
+                    yield event
             return
         if response.stop_reason == "max_tokens":
             # A tool input cut off mid-way parses as a partial object; never run it.
@@ -450,7 +477,8 @@ async def answer_question(
             # Text before a tool call is the model planning ("Let me look at..."), not the answer:
             # the answer is the last round's text alone.
             record.parts.clear()
-            yield TextDiscarded()
+            if not holding:
+                yield TextDiscarded()
 
         messages.append({"role": "assistant", "content": response.content})
         results = []
@@ -464,6 +492,102 @@ async def answer_question(
             results.append({"type": "text", "text": "No more tool calls are available. Answer now from what you have."})
         messages.append({"role": "user", "content": results})
     raise AnswerFailed("The answer couldn't be finished.")   # unreachable: the last round has no tools
+
+
+CORRECTION = """\
+Before your answer is shown, a check compared it with the overview and the tool results and found \
+the problems below. For each one, if its evidence shows the sentence is wrong, correct the sentence \
+from the results or remove it; if the evidence doesn't show it wrong, keep the sentence as it is. \
+Change nothing else and don't mention the check. Write the whole answer again.
+
+{problems}"""
+
+
+def correction_request(code: list[tuple[str, str]], problems) -> str:
+    """The problems found, numbered, for the chat model to correct."""
+    lines = []
+    for name, finding in code:
+        lines.append(f"{len(lines) + 1}. Found in code: {name}: {finding}")
+    for problem in problems:
+        lines.append(
+            f"{len(lines) + 1}. Sentence: \"{problem.sentence}\"\n   Problem: {problem.what_is_wrong}\n"
+            f"   Evidence: {problem.evidence}"
+        )
+    return CORRECTION.format(problems="\n".join(lines))
+
+
+async def check_and_correct(
+    client: AsyncAnthropic,
+    check_model: str,
+    context: ToolContext,
+    overview: str,
+    history: list[HistoryTurn],
+    question: str,
+    on_screen: str,
+    record: AnswerRecord,
+    messages: list[dict[str, Any]],
+    response,
+    system: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+) -> AsyncIterator[ChatEvent]:
+    """Check the draft in `record` and yield the answer: the draft as it is when nothing is found,
+    otherwise the chat model's correction, streamed. The check never costs the user the answer: if
+    it fails, the draft is shown unchecked (noted), and if the correction fails, the draft is shown."""
+    draft = record.text
+    yield ToolStarted("check", "Checking the answer")
+    code = code_findings(draft, context.results)
+    try:
+        outcome = await asyncio.wait_for(
+            check_answer(
+                client, check_model, question, on_screen, overview, context.results, draft,
+                [(turn.question, turn.answer) for turn in history],
+            ),
+            settings.chat_verify_timeout_seconds,
+        )
+    except (TimeoutError, anthropic.APIError) as error:
+        outcome = CheckOutcome(model=check_model, error=f"The check failed: {type(error).__name__}.")
+    record.verification = {
+        **outcome.as_record(), "code_findings": [{"check": name, "finding": finding} for name, finding in code],
+        "corrected": False,
+    }
+    if outcome.error:
+        record.notes.append(outcome.error)
+    if not code and not outcome.problems:
+        yield TextDelta(draft)
+        return
+
+    yield ToolStarted("revise", "Correcting the answer")
+    messages.append({"role": "assistant", "content": response.content})
+    messages.append({"role": "user", "content": correction_request(code, outcome.problems)})
+    record.parts.clear()
+    try:
+        async with client.messages.stream(
+            model=record.model,
+            max_tokens=MAX_TOKENS,
+            system=system,
+            tools=tools,
+            tool_choice={"type": "none"},
+            thinking={"type": "adaptive"},
+            messages=with_breakpoint(messages),
+        ) as stream:
+            async for event in stream:
+                if event.type != "text" or not event.text:
+                    continue
+                record.parts.append(event.text)
+                yield TextDelta(event.text)
+            corrected = await stream.get_final_message()
+        record.add_usage(corrected.usage)
+        if corrected.stop_reason in ("refusal", "max_tokens") or not record.text.strip():
+            raise AnswerFailed(f"The correction stopped ({corrected.stop_reason}).")
+    except (AnswerFailed, anthropic.APIError) as error:
+        record.notes.append(f"The correction failed, so the draft was shown: {error}")
+        if record.parts:
+            yield TextDiscarded()
+        record.parts[:] = [draft]
+        yield TextDelta(draft)
+        return
+    record.draft = draft
+    record.verification["corrected"] = True
 
 
 def keep_citations(text: str, allowed: set[int]) -> tuple[str, list[int], list[int]]:

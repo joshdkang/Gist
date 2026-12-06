@@ -69,11 +69,24 @@ class ScriptedStream:
 class ScriptedClient:
     """Each response is a list of blocks, optionally with a stop reason: (blocks, "refusal")."""
 
-    def __init__(self, *responses, fail_with=None):
+    def __init__(self, *responses, fail_with=None, checks=()):
         self.responses = list(responses)
         self.requests: list[dict] = []
         self.fail_with = fail_with
         self.messages = self
+        # The answer check's replies, in turn: a list of problems, or an exception to raise.
+        self.checks = list(checks)
+        self.check_requests: list[dict] = []
+
+    async def create(self, **request):
+        self.check_requests.append(request)
+        reply = self.checks.pop(0)
+        if isinstance(reply, BaseException):
+            raise reply
+        return types.SimpleNamespace(
+            content=[types.SimpleNamespace(type="text", text=json.dumps({"problems": reply}))],
+            usage=types.SimpleNamespace(input_tokens=20_000, output_tokens=200),
+        )
 
     def stream(self, **request):
         self.requests.append(copy.deepcopy({key: value for key, value in request.items()}))
@@ -87,6 +100,9 @@ class ScriptedClient:
 def chat_setup(monkeypatch):
     """No embedder (so nothing reaches Voyage) and a ceiling the real database's spend can't reach."""
     monkeypatch.setattr(config.settings, "chat_daily_spend_ceiling_usd", 1e9)
+    # The answer check holds the text back; the tests of the loop see it stream (the check's own
+    # tests turn it on).
+    monkeypatch.setattr(config.settings, "chat_verify", False)
     app.dependency_overrides[get_embedder] = lambda: None
 
     def use(client: ScriptedClient) -> ScriptedClient:
@@ -591,3 +607,75 @@ def test_series_range_names_the_extremes_and_the_periods_left_out():
         "low": "3% (2022-01-01)", "high": "12% (2021-01-01)",
     }
     assert series_range([("2022-01-01", 1, 5)]) is None
+
+
+
+def problem(sentence: str, what: str = "The results say otherwise.", evidence: str = "share_of_period 2015: 16%") -> dict:
+    return {"sentence": sentence, "kind": "series statement a period contradicts", "what_is_wrong": what, "evidence": evidence}
+
+
+async def saved_answer(db, events) -> ChatMessage:
+    return await db.get(ChatMessage, events[-1][1]["message_id"])
+
+
+async def test_a_checked_draft_is_shown_only_once_it_holds_up(call, db, seeded, chat_setup, monkeypatch):
+    monkeypatch.setattr(config.settings, "chat_verify", True)
+    draft = "Service comes up in 30 of the 40 reviews."
+    client = chat_setup(ScriptedClient([text(draft)], checks=[[]]))
+    events = events_of(await ask(call, seeded.entity_id))
+    # Progress lines, then the draft in one piece: never streamed as it was written.
+    assert [data["name"] for name, data in events if name == "tool"] == ["draft", "check"]
+    assert [data["delta"] for name, data in events if name == "text"] == [draft]
+    message = await saved_answer(db, events)
+    assert message.content == draft and message.draft is None
+    assert message.verification["corrected"] is False and message.verification["problems"] == []
+    # The check got the draft and the overview, on the check's model; its cost is in the answer's.
+    request = client.check_requests[0]
+    assert request["model"] == config.settings.chat_verify_model
+    assert draft in request["messages"][0]["content"] and "Overview:" in request["messages"][0]["content"]
+    check_cost = Decimal(str(message.verification["cost_usd"]))
+    assert check_cost > 0 and message.cost_usd > check_cost
+
+
+async def test_a_draft_the_check_faults_is_corrected_before_it_is_shown(call, db, seeded, chat_setup, monkeypatch):
+    monkeypatch.setattr(config.settings, "chat_verify", True)
+    wrong = "The share fell from 13% in 2014 to 16% in 2015."
+    draft = f"Service is steady. {wrong}"
+    corrected = "Service is steady. The share rose from 13% in 2014 to 16% in 2015."
+    client = chat_setup(ScriptedClient([text(draft)], [text(corrected)], checks=[[problem(wrong)]]))
+    events = events_of(await ask(call, seeded.entity_id))
+    assert [data["name"] for name, data in events if name == "tool"] == ["draft", "check", "revise"]
+    assert "".join(data["delta"] for name, data in events if name == "text") == corrected
+    message = await saved_answer(db, events)
+    assert message.content == corrected and message.draft == draft and message.verification["corrected"] is True
+    # Both the model's problem and the code check's finding ("fell" for a rise) went to the correction,
+    # which may not call tools, as a reply to the draft.
+    correction = client.requests[-1]
+    assert correction["tool_choice"] == {"type": "none"}
+    request_text = correction["messages"][-1]["content"][-1]["text"]
+    assert wrong in request_text and "fell from 13% in 2014 to 16%" in request_text
+    assert [finding["finding"] for finding in message.verification["code_findings"]] == ["fell from 13% in 2014 to 16%"]
+
+
+async def test_a_failed_check_shows_the_draft_and_says_so(call, db, seeded, chat_setup, monkeypatch):
+    monkeypatch.setattr(config.settings, "chat_verify", True)
+    draft = "Service comes up in 30 of the 40 reviews."
+    chat_setup(ScriptedClient([text(draft)], checks=[TimeoutError()]))
+    events = events_of(await ask(call, seeded.entity_id))
+    assert events[-1][0] == "done" and events[-1][1]["content"] == draft
+    message = await saved_answer(db, events)
+    assert "The check failed" in message.error and message.verification["error"].startswith("The check failed")
+
+
+async def test_a_failed_correction_shows_the_draft(call, db, seeded, chat_setup, monkeypatch):
+    monkeypatch.setattr(config.settings, "chat_verify", True)
+    wrong = "Service comes up in 31 of the 40 reviews."
+    chat_setup(ScriptedClient([text(wrong)], ([text("Partly")], "refusal"), checks=[[problem(wrong)]]))
+    events = events_of(await ask(call, seeded.entity_id))
+    names = [name for name, _ in events]
+    # What the correction streamed is cleared, and the draft shown in its place.
+    assert names.index("discard") > names.index("text")
+    assert events[-2] == ("text", {"delta": wrong}) and events[-1][1]["content"] == wrong
+    message = await saved_answer(db, events)
+    assert message.draft is None and message.verification["corrected"] is False
+    assert "The correction failed" in message.error

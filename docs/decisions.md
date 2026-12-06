@@ -3093,3 +3093,18 @@ all 963 saved answers: no difference). The eval keeps the checks meant for a rea
 whole series, uncounted majorities, numbers not found in the sources). The range check's two known
 false flags ("none in 2017" for a 0% low, "85–95%" for a stated band) are left to the correction, which
 keeps a sentence its evidence doesn't show wrong.
+
+**Phase 3: the check in the chat.** With `chat_verify` on (the default), `answer_question` holds the
+last round's text as a draft and `check_and_correct` runs the code checks and the Haiku check on it
+(30-second limit). Nothing found: the draft is shown as it is. Problems found: the chat model gets them
+as a reply to its draft, each with its evidence, and rewrites the answer without tools, told to keep a
+sentence the evidence doesn't show wrong (the filter for the check's false alarms); the rewrite streams.
+The frontend needed nothing: the stages are `tool` events, which the chat window already shows as
+progress lines ("Writing the answer", "Checking the answer", "Correcting the answer"). The check never
+costs the user the answer: if it fails or times out, the draft is shown and the failure noted on the
+message; if the correction fails, what it streamed is discarded and the draft shown. Migration
+`c5e9a2d7f314` adds `chat_messages.draft` (the draft when corrected) and `chat_messages.verification`
+(what the check found, its model, tokens and cost, whether it corrected); deleting a conversation clears
+both, as it clears the text. The check's cost is in `cost_usd`, so the daily spend ceiling counts it.
+Tested with the scripted client: a clean draft shown whole, a faulty one corrected (the code check's
+finding reaching the correction too), a failed check and a failed correction both showing the draft.

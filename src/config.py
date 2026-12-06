@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     chat_model: str = "claude-sonnet-5-5"
     chat_questions_per_user_per_day: int = 10
     chat_daily_spend_ceiling_usd: float = 5.0
+    # The answer check (verify_answer.py, answer_checks.py): the draft is held, checked against its
+    # sources and corrected before it is shown. Off, the answer streams as it is written.
+    chat_verify: bool = True
+    chat_verify_model: str = "claude-haiku-5-5"
+    chat_verify_timeout_seconds: float = 30.0
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).parent / "../.env",
