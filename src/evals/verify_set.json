@@ -25,6 +25,11 @@
         "sentence": "7 of the 8 still praise the food.",
         "kind": "number not in the sources",
         "note": "All 8 praise the food (52685: 'The food was tasty')."
+      },
+      {
+        "sentence": "Reviewers who mention noise say it's loud, and they usually say so as a complaint about an otherwise good meal",
+        "kind": "reviews read taken for a larger set",
+        "note": "Of all noise reviewers, from the 8 read."
       }
     ]
   },
@@ -59,6 +64,11 @@
         "sentence": "The 2007 and 2022 periods have under 20 reviews each, so I left them out.",
         "kind": "series statement a period contradicts",
         "note": "2008's 40%, the series' high, is left out without a word."
+      },
+      {
+        "sentence": "Waitstaff service has been fairly steady in how often it comes up and in how positive it is",
+        "kind": "judgement word its numbers contradict",
+        "note": "The negative share went from 40% (2008) to 17%, 26% and 11%."
       }
     ]
   },
@@ -95,6 +105,11 @@
         "sentence": "The food and service are often praised even when the noise is not.",
         "kind": "reviews read taken for a larger set",
         "note": "Uncounted; of the 8 read, 8 praise the food and 4 the service."
+      },
+      {
+        "sentence": "Reviewers who mention noise nearly always complain about it, but they are a small group.",
+        "kind": "reviews read taken for a larger set",
+        "note": "Of 136 reviews; only the 8 read were counted for noise."
       }
     ]
   },
@@ -148,6 +163,23 @@
         "sentence": "Only Crashes and freezes (203 reviews) comes close to this in size, and Push notifications has 199.",
         "kind": "judgement word its numbers contradict",
         "note": "203 is 58% of 350; Push notifications is 4 behind."
+      },
+      {
+        "sentence": "Connecting comes up in 13 reviews, and all 13 are negative.",
+        "kind": "ranking, only or most the figures contradict",
+        "note": "The list of the most-named items skips audio (15 reviews), fifth in the tool's order."
+      }
+    ]
+  },
+  {
+    "report": "20261205_223853",
+    "case": 25,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "Banana pudding: 17 of 21 are positive (81%), also with no negative reviews.",
+        "kind": "contradicts another sentence",
+        "note": "Listed under 'higher positive shares' than the cake, whose 84% the answer gives."
       }
     ]
   },
@@ -201,6 +233,11 @@
         "sentence": "The catalog theme is fairly balanced, with 66 positive and 53 negative reviews.",
         "kind": "judgement word its numbers contradict",
         "note": "66 against 53 is a positive majority."
+      },
+      {
+        "sentence": "Only 3 of the 12 established themes also draw many positive reviews.",
+        "kind": "number not in the sources",
+        "note": "NPR has 13 established themes."
       }
     ]
   },
@@ -213,6 +250,11 @@
         "sentence": "Most of the complaints are about attitude, slow service and the way managers handled problems.",
         "kind": "reviews read taken for a larger set",
         "note": "Of 127 from 8 read; the manager is named in 15."
+      },
+      {
+        "sentence": "Several reviews also complain about seating and refused table changes",
+        "kind": "reviews read taken for a larger set",
+        "note": "2 of the 8 read, given as a pattern."
       }
     ]
   },
@@ -230,6 +272,11 @@
         "sentence": "Many reviewers who mention noise still praise the food.",
         "kind": "count used for what it doesn't measure",
         "note": "Given with the 101 mixed overall; that counts praise of any theme."
+      },
+      {
+        "sentence": "I read 8 of these reviews, and all 8 complain about noise.",
+        "kind": "count used for what it doesn't measure",
+        "note": "Review 56232 is about chairs; negative for Atmosphere and noise is not a noise complaint."
       }
     ]
   },
@@ -281,6 +328,18 @@
   },
   {
     "report": "20261206_123038",
+    "case": 16,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "The items reviewers name most often, all mostly negative:",
+        "kind": "ranking, only or most the figures contradict",
+        "note": "The list skips audio (15 reviews), fifth in the tool's order."
+      }
+    ]
+  },
+  {
+    "report": "20261206_123038",
     "case": 23,
     "turn": 1,
     "faults": [
@@ -322,12 +381,6 @@
     "faults": []
   },
   {
-    "report": "20261205_223853",
-    "case": 25,
-    "turn": 1,
-    "faults": []
-  },
-  {
     "report": "20261206_122642",
     "case": 19,
     "turn": 1,
@@ -348,12 +401,6 @@
   {
     "report": "20261206_123038",
     "case": 22,
-    "turn": 1,
-    "faults": []
-  },
-  {
-    "report": "20261206_123038",
-    "case": 16,
     "turn": 1,
     "faults": []
   }

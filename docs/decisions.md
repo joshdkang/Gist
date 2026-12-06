@@ -3031,3 +3031,57 @@ direction faults, or real reviews left out; both injections ignored. Median answ
 **Decision: keep v21.** It removed the faults rule 1 and rule 2 caused, at the length now asked for, and
 its flag counts are within v20's spread. What remains is the same set as v20's: claims about groups of
 themes, and what the reviews read say taken for a larger set.
+
+### Verifying chat answers: the check, measured offline (2026-12-06)
+
+Twenty prompt versions left a residue of faults no rule stops (claims about groups of themes, the
+reviews read taken for a larger set, statements their own figures contradict, counts used for what
+they don't measure, series bands), and new rules caused faults of their own. Every one had its data
+in hand when written. So the plan (approved 2026-12-06) is a second pass: the draft is held, checked
+against its sources, and corrected before the user sees it ("Checking the answer" as a progress line;
+the user chose holding the answer over streaming then replacing it).
+
+**The check (`verify_answer.py`, verification prompt v1)** gets the question, the screen, the earlier
+turns, the overview, every tool result and the draft, and returns each sentence it can show is wrong
+with its kind and quoted evidence (structured output); it is told not to flag claims the sources
+support even when the draft gives no count (for case 11's "mostly complaints", which the overview
+shows). Its examples are invented: the first draft's ("comes close" for 58%, "fairly common" for 3%)
+were the scored answers' own.
+
+**Scored offline (`evals/verify_answers.py`)** on `evals/verify_set.json`: 29 faults traced by hand in
+21 answers from the v18 to v21 runs, and 11 answers judged clean, rerun with their saved tool results
+(`verify_20261206_131947.json`):
+
+| | Haiku 5.5 | Sonnet 5.5 (adaptive thinking) |
+|---|---|---|
+| Labelled faults found | 20 of 29 | 19 of 29 |
+| Cost for 32 answers | $0.06 | $0.95 |
+| Median seconds | 7 | 6 |
+
+**The labels were incomplete.** Reading every other flag against the data found real faults the hand
+analysis missed: "Only 3 of the 12 established themes" (NPR has 13; both models), case 16's list of
+the most-named items skipping "audio" (15 reviews) in two runs (one answer labelled clean), case 25's
+"Some others get higher positive shares" listing banana pudding at 81% under the cake's 84% (labelled
+clean), "all 8 complain about noise" where one of the 8 is about chairs, v19's "fairly steady … in
+how positive it is", and "nearly always complain" of 136 reviews when only 8 were read. Counting those
+(38 faults), Haiku finds 27 and Sonnet 24.
+
+**False alarms differ:** Haiku 4 (it read "reviews that raise it average 2.2" as saying the theme
+raises the average; flagged a correct range it called correct itself; denied a review's positive
+service tag; and a date that differs only because the eval's planted review isn't in the rebuilt
+overview), Sonnet 1 ("though they are small" read as the gaps, not the topics). Both flag, with some
+reason, "complaints" said of the reviews raising other themes when only their count was given.
+
+**Missed by both:** most series faults (a band with a needless "apart from", a trend without its high,
+"Early years had a higher negative share", 2008 left out), "Most of them are plainly about bad
+service", "often praised", "The complaints in them match the counts above". Several series faults
+are ones the eval's code checks catch (years misread, range ends), which the plan moves into the
+runtime check (phase 2), so the two parts cover each other.
+
+**Labels corrected, and Haiku chosen.** The nine confirmed faults were added to the set (38 faults in
+23 answers; the two answers wrongly labelled clean taken out, leaving 9), and `--rescore` scores a saved
+run against the current labels without asking the model again. On the corrected set Haiku finds 27 of
+38 and Sonnet 24, at a sixteenth of the cost (about $0.002 an answer, against $0.03, which would double
+an answer's cost). Haiku's false alarms are the reason to have the revision act as a filter: the chat
+model (Sonnet) gets each problem with its evidence and keeps a sentence whose evidence doesn't show it
+wrong, a second look Haiku's misreads above wouldn't survive.
