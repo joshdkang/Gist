@@ -17,12 +17,19 @@ latter lost recall and still let restatements through). Code drops only the them
 (normalized) and duplicates.
 
 Usage (from src/):
+    python extract_items.py <entity_id> [--limit N] [--seed A] [--model M] [--dry-run] [--group]
     python extract_items.py <entity_id> --review-ids evals/cochon_dev_ids.txt
-    python extract_items.py <entity_id> --limit 100 [--seed A] [--model M]
+    python extract_items.py <entity_id> --group-only [--dry-run]
+    python extract_items.py --undo-group RUN_ID
 
-For now every run is a dry run: it records the run and writes a report to src/items/ for checking by
-hand and for scoring against the hand-labelled sets (evals/items.py). Saving items needs the item
-tables, which come next.
+Without --review-ids, items are saved (theme_items, review_items) as each chunk finishes, with an
+item_extractions row for every (review, theme) pair done, so an interrupted run picks up where it
+stopped and a later run takes only the pairs not done yet: new reviews, and themes that have since
+become established or reached the candidate threshold. --limit takes a reproducible sample of that.
+--review-ids extracts exactly the listed reviews, always as a dry run (nothing saved), for scoring
+against the hand-labelled sets (evals/items.py); --dry-run makes any run one. Every run writes a report
+to src/items/ (git-ignored: it holds review text). --group groups each theme's item names after
+extracting (group_items.py), and --group-only groups without extracting.
 """
 import argparse
 import asyncio
@@ -37,12 +44,26 @@ from typing import Any
 from anthropic import AsyncAnthropic, transform_schema
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import String, cast, func, select
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from classify_reviews import CANDIDATE_MIN_REVIEWS, MAX_REVIEW_CHARS, candidate_review_counts, normalize_title
 from config import settings
 from database import async_session_maker, engine
-from models import AnalysisRun, Entity, Review, ReviewTheme, Sentiment, StepKind, Theme, ThemeKind
+from models import (
+    AnalysisRun,
+    Entity,
+    ItemExtraction,
+    Review,
+    ReviewItem,
+    ReviewTheme,
+    Sentiment,
+    StepKind,
+    Theme,
+    ThemeItem,
+    ThemeKind,
+)
 from tracking import begin_step
 
 MODEL = "claude-haiku-5-5"
@@ -54,6 +75,7 @@ MAX_ATTEMPTS = 2
 MAX_ITEM_CHARS = 60
 MAX_KNOWN_ITEMS = 30  # item names shown per theme, to reuse: the most common ones
 OUTPUT_DIR = Path(__file__).parent / "items"
+REPORT_REVIEWS = 300  # reviews listed in a report on a saved run
 
 SYSTEM_PROMPT_TEMPLATE = """You read customer reviews of {subject} and list the specific items each
 review names under each theme it has been tagged with.
@@ -169,9 +191,13 @@ async def fetch_pending(
     seed: str = "0",
     review_ids: list[int] | None = None,
 ) -> list[PendingReview]:
-    """The entity's reviews with the item themes each raises (through merges), in ID order; exactly
-    the listed ones with review_ids, or a reproducible sample of `limit`. Reviews that raise none of
-    them are left out."""
+    """The entity's reviews with the item themes each raises (through merges), in ID order: exactly
+    the listed ones with review_ids (done or not, for a dry run); otherwise the pairs not done yet,
+    optionally in a reproducible sample of `limit` reviews. Reviews left with no theme are left out.
+
+    A pair is done when an item_extractions row for that review has a theme whose root is the same:
+    a candidate merged into another after its items were extracted still counts for the root, so
+    its reviews aren't extracted twice."""
     root_id = func.coalesce(Theme.merged_into_id, Theme.id)
     query = (
         select(Review.id, Review.text, root_id)
@@ -179,6 +205,18 @@ async def fetch_pending(
         .join(Theme, Theme.id == ReviewTheme.theme_id)
         .where(Review.entity_id == entity_id, root_id.in_(list(themes)))
     )
+    if review_ids is None:
+        extracted_theme = aliased(Theme)
+        done = (
+            select(ItemExtraction.review_id)
+            .join(extracted_theme, extracted_theme.id == ItemExtraction.theme_id)
+            .where(
+                ItemExtraction.review_id == Review.id,
+                func.coalesce(extracted_theme.merged_into_id, extracted_theme.id) == root_id,
+            )
+            .exists()
+        )
+        query = query.where(~done)
     if review_ids is not None:
         query = query.where(Review.id.in_(review_ids))
     elif limit:
@@ -188,11 +226,100 @@ async def fetch_pending(
         )
         query = query.where(Review.id.in_(sample))
     by_review: dict[int, PendingReview] = {}
-    for review_id, text, theme_id in (await db.execute(query.order_by(Review.id))).all():
+    for review_id, text, theme_id in (await db.execute(query.order_by(Review.id, root_id))).all():
         pending = by_review.setdefault(review_id, PendingReview(review_id, text, []))
         if theme_id not in pending.theme_ids:
             pending.theme_ids.append(theme_id)
     return list(by_review.values())
+
+
+def item_theme_root():
+    """An item's theme, followed to its root (a candidate merged after its items were extracted)."""
+    item_theme = aliased(Theme)
+    return item_theme, func.coalesce(item_theme.merged_into_id, item_theme.id)
+
+
+async def known_item_names(db: AsyncSession, themes: dict[int, Theme]) -> dict[int, list[str]]:
+    """Each theme's items so far (group roots), most reviews first, for the prompt to reuse."""
+    item_theme, theme_root = item_theme_root()
+    root_item = aliased(ThemeItem)
+    rows = await db.execute(
+        select(theme_root, root_item.name, func.count(func.distinct(ReviewItem.review_id)).label("reviews"))
+        .select_from(ThemeItem)
+        .join(item_theme, item_theme.id == ThemeItem.theme_id)
+        .join(root_item, root_item.id == func.coalesce(ThemeItem.merged_into_id, ThemeItem.id))
+        .join(ReviewItem, ReviewItem.item_id == ThemeItem.id)
+        .where(theme_root.in_(list(themes)))
+        .group_by(theme_root, root_item.id, root_item.name)
+        .order_by(theme_root, func.count(func.distinct(ReviewItem.review_id)).desc(), root_item.name)
+    )
+    names: dict[int, list[str]] = defaultdict(list)
+    for theme_id, name, _ in rows.all():
+        names[theme_id].append(name)
+    return dict(names)
+
+
+class ItemResolver:
+    """Turns an item name under a theme into a theme_items id, creating the row when no name of the
+    theme's items normalizes the same (case, spacing, a plural s). Names are matched within the
+    theme's root, so items saved under a candidate later merged into another are reused. Creation is
+    one name at a time on the single writing session, and the unique index on (theme, lower(name))
+    backs it up."""
+
+    def __init__(self, db: AsyncSession, run_id: int):
+        self.db, self.run_id = db, run_id
+        self.index: dict[tuple[int, str], int] = {}
+
+    async def load(self, themes: dict[int, Theme]) -> None:
+        item_theme, theme_root = item_theme_root()
+        rows = await self.db.execute(
+            select(theme_root, ThemeItem.id, ThemeItem.name)
+            .join(item_theme, item_theme.id == ThemeItem.theme_id)
+            .where(theme_root.in_(list(themes)))
+            .order_by(ThemeItem.id)
+        )
+        for theme_id, item_id, name in rows.all():
+            self.index.setdefault((theme_id, normalize_title(name)), item_id)
+
+    async def resolve(self, theme_id: int, name: str) -> int:
+        key = (theme_id, normalize_title(name))
+        if key in self.index:
+            return self.index[key]
+        item_id = (
+            await self.db.execute(
+                postgres_insert(ThemeItem)
+                .values(theme_id=theme_id, name=name, created_in_run_id=self.run_id)
+                .on_conflict_do_nothing()
+                .returning(ThemeItem.id)
+            )
+        ).scalar_one_or_none()
+        if item_id is None:  # the same name in another case already exists under this theme
+            item_id = await self.db.scalar(
+                select(ThemeItem.id).where(ThemeItem.theme_id == theme_id, func.lower(ThemeItem.name) == name.lower())
+            )
+        self.index[key] = item_id
+        return item_id
+
+
+async def save_extracted(db: AsyncSession, run_id: int, extracted: list[ExtractedReview], resolver: ItemResolver) -> None:
+    """Save a chunk's items, and mark each of its (review, theme) pairs done. A review with no valid
+    answer is left undone, for a later run."""
+    extractions, mentions = [], []
+    for review in extracted:
+        if review.failed:
+            continue
+        for theme_id, items in review.items.items():
+            extractions.append({"review_id": review.review_id, "theme_id": theme_id, "run_id": run_id})
+            for item in items:
+                item_id = await resolver.resolve(theme_id, item.name)
+                mentions.append({
+                    "review_id": review.review_id, "item_id": item_id, "sentiment": item.sentiment, "run_id": run_id,
+                })
+    if extractions:
+        await db.execute(postgres_insert(ItemExtraction).on_conflict_do_nothing(), extractions)
+    if mentions:
+        await db.execute(postgres_insert(ReviewItem).on_conflict_do_nothing(), mentions)
+    await db.commit()
 
 
 def build_system_prompt(entity: Entity, themes: dict[int, Theme], known_items: dict[int, list[str]]) -> str:
@@ -291,18 +418,29 @@ async def run_extraction(
     limit: int | None = None,
     seed: str = "0",
     review_ids: list[int] | None = None,
+    dry_run: bool = False,
     run: AnalysisRun | None = None,
 ) -> tuple[AnalysisRun, ExtractionOutcome, dict[int, Theme]]:
-    """Extract items for the entity's reviews as a dry run, recorded as an `items` step."""
+    """Extract items for the entity's pairs not done yet, saving each chunk as it finishes, recorded
+    as an `items` step. Inside a worker job, pass the job as `run`; without one the step gets a run of
+    its own. review_ids (exactly those reviews, done or not) is only for dry runs.
+
+    Because chunks are committed one by one, a failed or interrupted run keeps its progress. On
+    failure the session is rolled back before the failed step is recorded, so objects loaded earlier
+    (such as the entity) are expired."""
+    if review_ids is not None and not dry_run:
+        raise ValueError("review_ids is only for dry runs: it takes pairs that may already be done.")
     entity_id = entity.id
     themes = await item_themes(db, entity_id)
     if not themes:
         raise RuntimeError("This entity has no themes to extract items for.")
-    system_prompt = build_system_prompt(entity, themes, {})
+    system_prompt = build_system_prompt(entity, themes, await known_item_names(db, themes))
     schema = build_output_schema(themes)
     tracked = await begin_step(db, entity_id, StepKind.ITEMS, model, run)
+    resolver = ItemResolver(db, tracked.run.id)
     outcome = ExtractionOutcome()
     try:
+        await resolver.load(themes)
         reviews = await fetch_pending(db, entity_id, themes, limit, seed, review_ids)
         semaphore = asyncio.Semaphore(CONCURRENCY)
 
@@ -314,7 +452,12 @@ async def run_extraction(
         tasks = [asyncio.create_task(one_chunk(chunk)) for chunk in chunks]
         try:
             for finished in asyncio.as_completed(tasks):
-                outcome.extracted.extend(await finished)
+                chunk_result = await finished
+                if not dry_run:
+                    await save_extracted(db, tracked.run.id, chunk_result, resolver)
+                outcome.extracted.extend(chunk_result)
+                if not dry_run:
+                    await tracked.progress(db, len(outcome.extracted))
         except BaseException:
             for task in tasks:
                 task.cancel()
@@ -337,14 +480,17 @@ async def run_extraction(
         reviews_processed=len(outcome.extracted),
         input_tokens=outcome.usage.input_tokens,
         output_tokens=outcome.usage.output_tokens,
-        outcome="dry run",
+        outcome="dry run" if dry_run else "saved",
         warnings="; ".join(notes) or None,
     )
     return tracked.run, outcome, themes
 
 
-def build_report(entity: Entity, run: AnalysisRun, outcome: ExtractionOutcome, themes: dict[int, Theme]) -> dict[str, Any]:
-    """Counts per theme and item, and every review with its items, for checking by hand and scoring."""
+def build_report(
+    entity: Entity, run: AnalysisRun, outcome: ExtractionOutcome, themes: dict[int, Theme], every_review: bool
+) -> dict[str, Any]:
+    """Counts per theme and item, and the reviews with their items (every one for a scored dry run,
+    the first REPORT_REVIEWS otherwise), for checking by hand and scoring."""
     item_counts: dict[int, Counter] = defaultdict(Counter)
     pairs = pairs_with_items = mentions = 0
     for review in outcome.extracted:
@@ -383,7 +529,7 @@ def build_report(entity: Entity, run: AnalysisRun, outcome: ExtractionOutcome, t
                     for theme_id, items in review.items.items()
                 },
             }
-            for review in outcome.extracted
+            for review in (outcome.extracted if every_review else outcome.extracted[:REPORT_REVIEWS])
         ],
     }
 
@@ -407,39 +553,79 @@ def read_ids(path: Path) -> list[int]:
     return [int(line) for line in lines if line]
 
 
-async def main(entity_id: int, model: str, limit: int | None, seed: str, review_ids: list[int] | None) -> None:
+def write_report(name: str, report: dict[str, Any]) -> Path:
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    path = OUTPUT_DIR / f"{name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+async def main(
+    entity_id: int, model: str, limit: int | None, seed: str, review_ids: list[int] | None,
+    dry_run: bool, group: bool, group_only: bool,
+) -> None:
+    from group_items import grouping_report, run_grouping
+
     client = AsyncAnthropic(api_key=settings.anthropic_api_key)
     async with async_session_maker() as db:
         entity = await db.get(Entity, entity_id)
         if entity is None:
             raise SystemExit(f"No entity with id {entity_id}")
-        run, outcome, themes = await run_extraction(
-            db, client, entity, model=model, limit=limit, seed=seed, review_ids=review_ids
-        )
-        await db.refresh(entity)
-        report = build_report(entity, run, outcome, themes)
-    print_report(report)
-    OUTPUT_DIR.mkdir(exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    output_path = OUTPUT_DIR / f"entity{entity_id}_{timestamp}_run{run.id}.json"
-    output_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"\nSaved report to {output_path}")
+        if not group_only:
+            run, outcome, themes = await run_extraction(
+                db, client, entity, model=model, limit=limit, seed=seed, review_ids=review_ids, dry_run=dry_run,
+            )
+            await db.refresh(entity)
+            report = build_report(entity, run, outcome, themes, every_review=review_ids is not None)
+            print_report(report)
+            print(f"\nSaved report to {write_report(f'entity{entity_id}_run{run.id}', report)}")
+        if group or group_only:
+            await db.refresh(entity)
+            themes = await item_themes(db, entity_id)
+            run, grouped = await run_grouping(db, client, entity, list(themes), dry_run=dry_run)
+            print(f"\nGrouping run {run.id}: {len(grouped.themes)} themes, {grouped.merged} names merged, "
+                  f"{grouped.restating_marked} restating groups marked, {grouped.input_tokens} input / "
+                  f"{grouped.output_tokens} output tokens")
+            for failure in grouped.failed:
+                print(f"  no grouping: {failure}")
+            path = write_report(f"entity{entity_id}_grouping_run{run.id}", {
+                "entity": {"id": entity_id}, "run_id": run.id, "dry_run": dry_run, "themes": grouping_report(grouped),
+            })
+            print(f"Saved grouping report to {path}")
+    await engine.dispose()
+
+
+async def undo(run_id: int) -> None:
+    from group_items import undo_grouping
+
+    async with async_session_maker() as db:
+        print(f"Cleared {await undo_grouping(db, run_id)} merges of grouping run {run_id}.")
     await engine.dispose()
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="List the items an entity's reviews name under their themes (dry run).")
-    parser.add_argument("entity_id", type=int)
+    parser = argparse.ArgumentParser(description="List the items an entity's reviews name under their themes.")
+    parser.add_argument("entity_id", type=int, nargs="?")
     parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--limit", type=int, help="take a reproducible sample of this many reviews")
+    parser.add_argument("--limit", type=int, help="take only the pending pairs of a reproducible sample of this many reviews")
     parser.add_argument("--seed", default="0", help="changes which sample --limit takes")
-    parser.add_argument("--review-ids", type=Path, help="a file of review IDs, one per line: exactly those")
+    parser.add_argument("--review-ids", type=Path, help="a file of review IDs, one per line: exactly those, as a dry run")
+    parser.add_argument("--dry-run", action="store_true", help="save nothing (grouping only proposes)")
+    parser.add_argument("--group", action="store_true", help="group each theme's item names after extracting")
+    parser.add_argument("--group-only", action="store_true", help="group item names without extracting")
+    parser.add_argument("--undo-group", type=int, metavar="RUN_ID", help="clear a grouping run's merges and marks")
     args = parser.parse_args()
+    if args.undo_group is not None:
+        asyncio.run(undo(args.undo_group))
+        raise SystemExit
+    if args.entity_id is None:
+        parser.error("Give an entity id.")
     if args.review_ids and args.limit:
         parser.error("--review-ids and --limit can't be combined.")
-    if not args.review_ids and not args.limit:
-        parser.error("Give --review-ids or --limit: until the item tables exist, every run is a dry run on a sample.")
+    if args.review_ids and (args.group or args.group_only):
+        parser.error("--review-ids is a dry run of extraction; grouping works on saved items.")
     asyncio.run(main(
         args.entity_id, args.model, args.limit, args.seed, read_ids(args.review_ids) if args.review_ids else None,
+        args.dry_run or args.review_ids is not None, args.group, args.group_only,
     ))

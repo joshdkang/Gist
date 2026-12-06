@@ -300,6 +300,53 @@ class ReviewTheme(Base):
     )
 
 
+class ThemeItem(Base):
+    """An item within a theme (extract_items.py): a named thing or a part of the theme's topic that
+    reviews single out ("lemon tart", "check-in"), the level below the theme. One row per name the
+    extraction gave (names that normalize alike share a row). Grouping (group_items.py) merges names
+    for one item by `merged_into_id`, one level deep and reversibly, as consolidation merges
+    candidates; counts follow the root. `restates_theme` on a root marks the group of names that only
+    name the theme itself ("alligator bites" under a theme about fried alligator), which item counts
+    leave out of the rankings."""
+    __tablename__ = "theme_items"
+    __table_args__ = (Index("uq_theme_items_theme_name", "theme_id", sql_text("lower(name)"), unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # The theme the review raised when the item was extracted (a group root at the time). Should that
+    # theme later be merged into another candidate, counts follow it there.
+    theme_id: Mapped[int] = mapped_column(ForeignKey("themes.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str]
+    merged_into_id: Mapped[int | None] = mapped_column(ForeignKey("theme_items.id", ondelete="SET NULL"))
+    merged_in_run_id: Mapped[int | None] = mapped_column(ForeignKey("analysis_runs.id", ondelete="SET NULL"))
+    restates_theme: Mapped[bool] = mapped_column(default=False, server_default=sql_text("false"))
+    restates_in_run_id: Mapped[int | None] = mapped_column(ForeignKey("analysis_runs.id", ondelete="SET NULL"))
+    # The grouping run that last saw this name as a root; null until one has, which is what makes a
+    # theme due for grouping.
+    grouped_in_run_id: Mapped[int | None] = mapped_column(ForeignKey("analysis_runs.id", ondelete="SET NULL"))
+    created_in_run_id: Mapped[int | None] = mapped_column(ForeignKey("analysis_runs.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class ReviewItem(Base):
+    """A review names an item, with its sentiment about that item."""
+    __tablename__ = "review_items"
+
+    review_id: Mapped[int] = mapped_column(ForeignKey("reviews.id", ondelete="CASCADE"), primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("theme_items.id", ondelete="CASCADE"), primary_key=True, index=True)
+    sentiment: Mapped[Sentiment] = mapped_column(string_enum(Sentiment))
+    run_id: Mapped[int] = mapped_column(ForeignKey("analysis_runs.id", ondelete="CASCADE"), index=True)
+
+
+class ItemExtraction(Base):
+    """A (review, theme) pair whose items have been extracted, whether or not it named any, as
+    review_themes marks a review classified. `theme_id` is the theme's root at the time."""
+    __tablename__ = "item_extractions"
+
+    review_id: Mapped[int] = mapped_column(ForeignKey("reviews.id", ondelete="CASCADE"), primary_key=True)
+    theme_id: Mapped[int] = mapped_column(ForeignKey("themes.id", ondelete="CASCADE"), primary_key=True, index=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("analysis_runs.id", ondelete="CASCADE"), index=True)
+
+
 # The length of every stored embedding. The column type fixes it, so a model with another length
 # needs a migration (and every review embedded again).
 EMBEDDING_DIMENSIONS = 1024

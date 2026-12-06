@@ -2663,3 +2663,15 @@ agrees on 75% of Cochon's matches and 92% of NPR's; 8 of Cochon's 29 disagreemen
 convention, a reservation mentioned as made ("we had reservations"), which the labeller marked
 positive and the extraction neutral. Judging v3 cost about $0.67 (Sonnet, 119,000 input and 42,800
 output tokens over both sets). v3 is kept.
+
+**Saving and grouping.** Items are saved in three tables (migration `b8e3f1a6d924`): `theme_items`
+(each name given under a theme; names that normalize alike share a row), `review_items` (which reviews
+name which item, with the sentiment) and `item_extractions` (each review-theme pair done, items or
+not, as `review_themes` marks a review classified). Nothing is counted when items are saved: counts,
+dates and filters come from joining the reviews on request, like theme counts, so they can't fall out
+of step with them. Grouping (`group_items.py`, prompt v1) follows consolidation: Sonnet sees one
+theme's names with their review counts, groups the wordings of one item, and marks the group that
+only names the theme itself; the kept name's row is the root, the others point at it, and a run can
+be undone. It is told to keep different things apart however close ("pork ribs" and "beef ribs"), and
+to leave names apart when unsure, since a wrong merge hides an item while a missed one only splits a
+count. Not yet run on real names.
