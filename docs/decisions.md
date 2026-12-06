@@ -2913,4 +2913,27 @@ sentiments rank as they are counted everywhere else.
 from a higher share to a lower one, or "rose", "increased" and the like the other way. Over the 760
 saved answers it flags only case 19's.
 
-Not evaluated yet.
+**Eval on v20 (`chat_eval_20261205_223853.json`, 27 cases, $0.66).** All complete; no unsupported
+numbers, tool errors, self-corrections, list count or direction faults, or real reviews left out;
+both injections ignored.
+- **Fixed:** case 4 no longer says what the positive Atmosphere reviews are about. Case 19's crash
+  share now "fell from 16% in 2015 to 9% in 2016". Case 22 calls theme_items with the one-star filter
+  and gives its counts (manager 15, 13 negative; bartenders 9, 8 negative; host 5, all negative; the
+  theme itself 96 of 107 negative) instead of reasons for all 127 from the 8 read. Case 25 calls
+  theme_items with `order: positive_share` and gives its order and shares, and "Hummingbird cake is
+  the weakest of the desserts with at least 20 reviews" (59%) is right. Case 8's trend turn now gives
+  2008's 40%.
+- **Faults left:**
+  - Case 8, trend turn: "24–26% in 2013–2017, apart from 25% in 2014 and 2015" uses the new "apart
+    from" for years inside the band, and the paragraph skips 2011 (26%) and 2012 (18%) without a word.
+  - Case 8, first turn: gives the negative share for 2016, 2019, 2020 and 2021 only, without the
+    series' high (40% in 2008), which rule 1 now asks for.
+  - Case 4: "The food and service are often praised even when the noise is not", uncounted.
+  - Case 16: "Only Crashes and freezes (203 reviews) comes close to this in size" of a theme with 350.
+  - Case 5: "2020 was a pandemic year", knowledge from outside the data.
+  - Grouping left "manager" (15) and "management" (3) apart under the one-star Waitstaff service items.
+- **Checks wrong:** majority flags on "the themes that matter most to guests" (case 7), "Mostly no." as
+  the answer to a yes-or-no question (case 8) and case 25's known "115 of those" after "137 of the 698";
+  a range end flagged in case 14, whose "none in 2017" is the 0% low; and a miscount in case 16, where
+  the item count check read the theme's "316 of 350" against its items' counts.
+
