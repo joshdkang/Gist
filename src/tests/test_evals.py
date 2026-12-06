@@ -668,3 +668,30 @@ def test_code_findings_run_every_answer_check():
     assert ("a count that introduces a list of another length", "says 3, lists 2: 'Three topics rate low:'") in findings
     assert [name for name, _ in findings].count("the answer correcting itself") == 1
     assert code_findings("Reviewers like the cake.", []) == []
+
+
+def test_an_item_count_is_held_to_the_names_in_its_own_clause():
+    import json
+
+    from answer_checks import miscounted
+
+    items = json.dumps({
+        "theme_reviews": 350, "items": [
+            {"name": "buffering", "reviews": 62, "sentiment": {"positive": 2, "negative": 59, "mixed": 1, "neutral": 0}},
+            {"name": "table spacing", "reviews": 5, "sentiment": {"positive": 0, "negative": 5, "mixed": 0, "neutral": 0}},
+            {"name": "music", "reviews": 5, "sentiment": {"positive": 1, "negative": 4, "mixed": 0, "neutral": 0}},
+        ],
+        "theme_itself": {"name": "service", "reviews": 300, "sentiment": {"positive": 20, "negative": 270, "mixed": 5, "neutral": 5}},
+    })
+    named = json.dumps({"themes": [{"name": "Live stream buffering and connection", "reviews": 350}]})
+    # An item's name inside the theme's name, before the comma, isn't what the count is of.
+    assert miscounted("In the theme Live stream buffering and connection, 316 of 350 reviews are negative.", [items, named]) == []
+    # Each count is read with the name beside it, not another in the sentence.
+    assert miscounted("Reviews criticize table spacing (5 of 5 negative), music (4 of 5 negative).", [items]) == []
+    # A sentiment describing the reviews a count is out of isn't the count's.
+    listed = json.dumps({"listed": 4, "by_sentiment": {"positive": 4}, "by_theme": {}})
+    assert miscounted("In the positive reviews I read, 3 of 4 single out particular staff.", [listed]) == []
+    # Commas in brackets don't cut the clause: the theme's own names support 300.
+    assert miscounted("- **Attitude:** Its wording (service, waiter) appears in 300 of the 350 reviews.", [items]) == []
+    # A count its own item contradicts is still flagged.
+    assert miscounted("Buffering comes up in 61 of the 350 reviews.", [items]) == ["'61 of the 350' (buffering: 62 of the 350)"]

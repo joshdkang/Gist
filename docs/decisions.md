@@ -3216,3 +3216,18 @@ read against its draft:
   and the correction left the answer unchanged.
 - **No date false alarm**, and no caveat lost: `changed_unasked` listed 8 sentences, all rewritten with
   the corrected one beside them ("They call it" became "Two call it" once 6 became 8).
+
+**The item count check's false flags.** Over every saved answer and draft (1,138 answers) the check
+had fired 7 times on item and theme counts, once rightly ("Four of the 10" for Push notifications, 3)
+and 6 times wrongly, and in the runtime check each false flag costs a correction request. Three causes:
+an item's name inside a theme's name ("buffering" and "connection" in "In the theme Live stream
+buffering and connection, 316 of 350 …"; "service" in "Waitstaff service … 555 of 2,468"); a name
+anywhere in the sentence ("table spacing (5 of 5 negative), music (4 of 5 negative)" held the first
+count to music's; "5 of the 8 … such as the service or the food" to the Food theme's); and a sentiment
+word anywhere in the sentence ("In the positive reviews I read, 3 of 4 single out particular staff").
+A count is now held to the names in its own clause (from the comma before it to the comma after,
+commas inside brackets not counting) and its line's heading, never to a name found only inside a
+longer known name there, and to a sentiment only when the word follows it in its clause; a clause that
+names nothing is matched against the whole sentence for an item's own reviews ("Of the Checkout page's
+reviews, 30 of the 40 are negative"). Compared with the old check over the same 1,138 answers: the six
+false flags are gone, the nine other flags (the real one included) remain, and nothing new is flagged.

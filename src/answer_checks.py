@@ -469,6 +469,43 @@ def sentiment_counted_sets(value: object) -> list[tuple[int, dict[str, int]]]:
     return found
 
 
+def known_names(results: list[str]) -> set[str]:
+    """Every theme and item name in the tool results, lowercased."""
+    names: set[str] = set()
+
+    def walk(value: object) -> None:
+        if isinstance(value, dict):
+            if isinstance(value.get("name"), str):
+                names.add(value["name"].lower())
+            if isinstance(value.get("by_theme"), dict):
+                names.update(name.lower() for name in value["by_theme"])
+            if isinstance(value.get("themes"), dict):    # a review's themes: {name: sentiment}
+                names.update(name.lower() for name in value["themes"])
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    for result in results:
+        try:
+            walk(json.loads(result))
+        except ValueError:
+            continue
+    return names
+
+
+def inside_longer(name: str, names: set[str], context: str) -> bool:
+    """Whether the name is in the context only as part of a longer known name there: the item
+    "service" in "Waitstaff service", "buffering" in "Live stream buffering and connection"."""
+    name = name.lower()
+    longer = [other for other in names if other != name and name in other and other in context]
+    remaining = context
+    for other in sorted(longer, key=len, reverse=True):
+        remaining = remaining.replace(other, " ")
+    return bool(longer) and name not in remaining
+
+
 def miscounted(answer: str, results: list[str]) -> list[str]:
     """Small counts the answer gets wrong. "N of the M", where M is a set of reviews a tool counted by
     theme and the line names one of its themes, must be one of those themes' counts (its total or a
@@ -503,24 +540,39 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
             continue
         sets.extend(counted_sets(parsed))
         sentiment_sets.extend(sentiment_counted_sets(parsed))
+    names = known_names(results)
     for line in re.sub(r"\[r:\d+\]", "", QUOTED.sub('""', answer)).splitlines():
         heading = re.match(r"\s*(?:[-*]\s+)?\*\*(.+?)\*\*", line)
         for sentence in re.split(r"(?<=[.!?])\s+", line):
-            context = f"{heading[1] if heading else ''} {sentence}".lower()
             for match in PART_OF.finditer(sentence):
                 if match[0] in hand_counted:
                     continue
                 part, whole = count_value(match["part"]), count_value(match["whole"])
+                # The count's own clause, and its line's heading: a name elsewhere in the sentence is
+                # another count's ("table spacing (5 of 5 negative), music (4 of 5 negative)"), and
+                # a theme named before a comma is the set the count is of, not one of its items ("In
+                # the theme Live stream buffering and connection, 316 of 350 are negative").
+                # Commas inside brackets don't end a clause: "(servers, service, waitress) appears in 107".
+                unbracketed = re.sub(r"\([^()]*\)", lambda found: re.sub(r"[,;:]", " ", found[0]), sentence)
+                before = re.split(r"[,;:]", unbracketed[:match.start()])[-1]
+                after = re.split(r"[,;:]", unbracketed[match.end():])[0]
+                context = f"{heading[1] if heading else ''} {before} {after}".lower()
                 # Every set of that size naming the sentence's themes; the count must fit one of them
                 # (a list made again without a review is the same size as the first).
                 candidates = []
+                # A clause that names nothing ("Of the Checkout page's reviews, 30 of the 40 are
+                # negative") is about a set named earlier in the sentence: an item's own reviews (a
+                # set of one name) are matched against the whole sentence.
+                clause_names_nothing = not any(name in context for name in names)
+                sentence_context = f"{heading[1] if heading else ''} {sentence}".lower()
                 for total, themes in sets:
                     if total != whole:
                         continue
+                    where = sentence_context if clause_names_nothing and len(themes) == 1 else context
                     # A theme every one of the reviews raises is the one they were chosen by.
                     named = {
                         name: counts for name, counts in themes.items()
-                        if name.lower() in context and whole not in counts
+                        if name.lower() in where and whole not in counts and not inside_longer(name, names, where)
                     }
                     if named:
                         candidates.append(named)
@@ -531,7 +583,9 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
                     problems.append(f"{match[0]!r} ({given} of the {whole})")
                 # A theme's reviews counted by sentiment: "6 of the 8 are negative" must be by_sentiment's
                 # negative count (or, naming several, their sum).
-                named_sentiments = [word.lower() for word in re.findall(r"\b(positive|negative|mixed|neutral)\b", sentence, re.IGNORECASE)]
+                # Only a sentiment the count is said to have ("6 of the 8 are negative"), not one
+                # describing the reviews it is out of ("In the positive reviews I read, 3 of 4 ...").
+                named_sentiments = [word.lower() for word in re.findall(r"\b(positive|negative|mixed|neutral)\b", after, re.IGNORECASE)]
                 if not named_sentiments:
                     continue
                 counted = [counts for total, counts in sentiment_sets if total == whole]
