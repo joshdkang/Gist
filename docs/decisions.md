@@ -2649,3 +2649,17 @@ group that only names the theme itself; counts and the chat leave that group out
 rankings. Cost is about even: a permissive prompt writes about as little as v1 (v2's output was a
 third larger), and grouping sees more names. The scorer now counts a restatement as valid and reports
 the share separately, for checking the grouping against.
+
+**Prompt v3 scores.** Cochon: 115 of 127 labelled items found (91%), 337 of 346 extracted items real
+(97%), 178 of them (51%) only restating their theme; NPR: 59 of 83 found (71%), 104 of 110 real
+(95%), 38 (35%) restating. Output tokens fell back to v1's (Cochon 20,918 for 99 reviews, against v2's
+30,808). Half of Cochon's items restating a theme is what grouping has to set aside: many of its
+themes are one dish. The few rejected items are people's names ("Derwin"), a name not in the review,
+and things under the wrong theme ("hostess" and "chef" under Waitstaff service, "collards" under Mac
+and cheese). The misses are mostly judgement calls: "reservations" under Host stand and wait times
+where the extraction gave "wait" or "seating"; NPR's network types (wifi, LTE, hotspot), folded into
+"streaming stops"; "print size" against an extracted "font size", which is the same thing. Sentiment
+agrees on 75% of Cochon's matches and 92% of NPR's; 8 of Cochon's 29 disagreements are one
+convention, a reservation mentioned as made ("we had reservations"), which the labeller marked
+positive and the extraction neutral. Judging v3 cost about $0.67 (Sonnet, 119,000 input and 42,800
+output tokens over both sets). v3 is kept.
