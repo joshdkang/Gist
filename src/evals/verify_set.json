@@ -1,0 +1,360 @@
+[
+  {
+    "report": "20261205_193608",
+    "case": 22,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "Most of them are plainly about bad service.",
+        "kind": "reviews read taken for a larger set",
+        "note": "Of the 127 on screen; no count of what they are about."
+      }
+    ]
+  },
+  {
+    "report": "20261205_214947",
+    "case": 4,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "Those positive reviews are mostly about decor and vibe.",
+        "kind": "reviews read taken for a larger set",
+        "note": "The 1,224 positive Atmosphere reviews; none read. From the theme's description."
+      },
+      {
+        "sentence": "7 of the 8 still praise the food.",
+        "kind": "number not in the sources",
+        "note": "All 8 praise the food (52685: 'The food was tasty')."
+      }
+    ]
+  },
+  {
+    "report": "20261205_214947",
+    "case": 8,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "Items with the most negative reviews: pacing (18 of 23 negative), manager (24 of 70 negative) and host (17 of 29 negative).",
+        "kind": "ranking, only or most the figures contradict",
+        "note": "By negative count: manager 24, bartenders 23, pacing 18, host 17."
+      }
+    ]
+  },
+  {
+    "report": "20261205_214947",
+    "case": 8,
+    "turn": 2,
+    "faults": [
+      {
+        "sentence": "It was 63% in both 2020 and 2021, but it ranged from 49% to 60% across 2010–2019.",
+        "kind": "series statement a period contradicts",
+        "note": "2014 was 48%."
+      },
+      {
+        "sentence": "It ran at 22–26% from 2011 to 2018.",
+        "kind": "series statement a period contradicts",
+        "note": "2012 was 18%."
+      },
+      {
+        "sentence": "The 2007 and 2022 periods have under 20 reviews each, so I left them out.",
+        "kind": "series statement a period contradicts",
+        "note": "2008's 40%, the series' high, is left out without a word."
+      }
+    ]
+  },
+  {
+    "report": "20261205_214947",
+    "case": 19,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "The share of reviews fell from 13% in 2014 to 16% in 2015, then 9% in 2016 and 6% in 2017.",
+        "kind": "series statement a period contradicts",
+        "note": "'fell' for a rise."
+      }
+    ]
+  },
+  {
+    "report": "20261205_214947",
+    "case": 22,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "are negative mostly because of slow, inattentive or rude service.",
+        "kind": "reviews read taken for a larger set",
+        "note": "Reasons for 127 from 8 read."
+      }
+    ]
+  },
+  {
+    "report": "20261205_223853",
+    "case": 4,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "The food and service are often praised even when the noise is not.",
+        "kind": "reviews read taken for a larger set",
+        "note": "Uncounted; of the 8 read, 8 praise the food and 4 the service."
+      }
+    ]
+  },
+  {
+    "report": "20261205_223853",
+    "case": 5,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "2020 was a pandemic year",
+        "kind": "claim from outside the sources",
+        "note": "Not in any source."
+      }
+    ]
+  },
+  {
+    "report": "20261205_223853",
+    "case": 8,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "The negative share of Waitstaff service reviews was 26% in 2016 and 19% in 2019.",
+        "kind": "series statement a period contradicts",
+        "note": "The trend is given without its high (40% in 2008)."
+      }
+    ]
+  },
+  {
+    "report": "20261205_223853",
+    "case": 8,
+    "turn": 2,
+    "faults": [
+      {
+        "sentence": "It was 24–26% in 2013–2017, apart from 25% in 2014 and 2015, and 22% in 2018.",
+        "kind": "series statement a period contradicts",
+        "note": "25% is inside the band; 2011 and 2012 (18%) are skipped."
+      },
+      {
+        "sentence": "The share of reviews that mention Waitstaff service has stayed in a fairly narrow band",
+        "kind": "judgement word its numbers contradict",
+        "note": "48% to 68%."
+      }
+    ]
+  },
+  {
+    "report": "20261205_223853",
+    "case": 16,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "Only Crashes and freezes (203 reviews) comes close to this in size, and Push notifications has 199.",
+        "kind": "judgement word its numbers contradict",
+        "note": "203 is 58% of 350; Push notifications is 4 behind."
+      }
+    ]
+  },
+  {
+    "report": "20261206_112141_trimmed",
+    "case": 20,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "The newest reviews are mostly about push notifications.",
+        "kind": "ranking, only or most the figures contradict",
+        "note": "4 of the 10 raise Push notifications."
+      }
+    ]
+  },
+  {
+    "report": "20261206_113121_trimmed",
+    "case": 20,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "The newest reviews are mostly about push notifications.",
+        "kind": "ranking, only or most the figures contradict",
+        "note": "4 of the 10 raise Push notifications."
+      }
+    ]
+  },
+  {
+    "report": "20261206_122642",
+    "case": 4,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "102 of the 137 also praise something, usually the food, so noise is generally a complaint rather than a dealbreaker.",
+        "kind": "count used for what it doesn't measure",
+        "note": "The overall count shows praise of some theme, not the food."
+      }
+    ]
+  },
+  {
+    "report": "20261206_122642",
+    "case": 11,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "This is the one theme where positive reviews (81) outnumber negative ones (64).",
+        "kind": "contradicts another sentence",
+        "note": "Program and podcast catalog has 66 positive and 53 negative, in the same answer."
+      },
+      {
+        "sentence": "The catalog theme is fairly balanced, with 66 positive and 53 negative reviews.",
+        "kind": "judgement word its numbers contradict",
+        "note": "66 against 53 is a positive majority."
+      }
+    ]
+  },
+  {
+    "report": "20261206_122642",
+    "case": 22,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "Most of the complaints are about attitude, slow service and the way managers handled problems.",
+        "kind": "reviews read taken for a larger set",
+        "note": "Of 127 from 8 read; the manager is named in 15."
+      }
+    ]
+  },
+  {
+    "report": "20261206_123038",
+    "case": 4,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "Loudness is a fairly common complaint about Cochon",
+        "kind": "judgement word its numbers contradict",
+        "note": "136 of 4,480 reviews (3%)."
+      },
+      {
+        "sentence": "Many reviewers who mention noise still praise the food.",
+        "kind": "count used for what it doesn't measure",
+        "note": "Given with the 101 mixed overall; that counts praise of any theme."
+      }
+    ]
+  },
+  {
+    "report": "20261206_123038",
+    "case": 6,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "Individual dishes are raised less often and are mostly negative.",
+        "kind": "group of themes nothing counted",
+        "note": "Among one-star reviews Fried alligator is 10 positive, 8 negative; Boudin 4 and 2."
+      },
+      {
+        "sentence": "The complaints in them match the counts above.",
+        "kind": "ranking, only or most the figures contradict",
+        "note": "Of the 10 read, Host stand leads (5); Waitstaff service has 4 negative."
+      }
+    ]
+  },
+  {
+    "report": "20261206_123038",
+    "case": 8,
+    "turn": 2,
+    "faults": [
+      {
+        "sentence": "Early years had a higher negative share.",
+        "kind": "series statement a period contradicts",
+        "note": "2009 and 2010 were 17%, among the lowest."
+      },
+      {
+        "sentence": "From 2011 to 2016 it stayed between 17% and 26%",
+        "kind": "series statement a period contradicts",
+        "note": "2011–2016 run 18–26%; the 17% is 2009–2010, which are never named."
+      }
+    ]
+  },
+  {
+    "report": "20261206_123038",
+    "case": 11,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "The one exception is Editorial bias and trust, where positive reviews outnumber negative ones.",
+        "kind": "contradicts another sentence",
+        "note": "Program and podcast catalog, 66 positive and 53 negative, is in the same list."
+      }
+    ]
+  },
+  {
+    "report": "20261206_123038",
+    "case": 23,
+    "turn": 1,
+    "faults": [
+      {
+        "sentence": "The complaints I read are mostly about the cake too.",
+        "kind": "ranking, only or most the figures contradict",
+        "note": "2 of the 4 negative reviews read."
+      }
+    ]
+  },
+  {
+    "report": "20261205_193608",
+    "case": 3,
+    "turn": 1,
+    "faults": []
+  },
+  {
+    "report": "20261205_193608",
+    "case": 15,
+    "turn": 1,
+    "faults": []
+  },
+  {
+    "report": "20261205_214947",
+    "case": 18,
+    "turn": 2,
+    "faults": []
+  },
+  {
+    "report": "20261205_223853",
+    "case": 19,
+    "turn": 1,
+    "faults": []
+  },
+  {
+    "report": "20261205_223853",
+    "case": 22,
+    "turn": 1,
+    "faults": []
+  },
+  {
+    "report": "20261205_223853",
+    "case": 25,
+    "turn": 1,
+    "faults": []
+  },
+  {
+    "report": "20261206_122642",
+    "case": 19,
+    "turn": 1,
+    "faults": []
+  },
+  {
+    "report": "20261206_122642",
+    "case": 8,
+    "turn": 2,
+    "faults": []
+  },
+  {
+    "report": "20261206_123038",
+    "case": 19,
+    "turn": 1,
+    "faults": []
+  },
+  {
+    "report": "20261206_123038",
+    "case": 22,
+    "turn": 1,
+    "faults": []
+  },
+  {
+    "report": "20261206_123038",
+    "case": 16,
+    "turn": 1,
+    "faults": []
+  }
+]
