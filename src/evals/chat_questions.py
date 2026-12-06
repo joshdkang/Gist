@@ -55,6 +55,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import func, select  # noqa: E402
 
+import chat  # noqa: E402
 from chat import (  # noqa: E402
     AnswerFailed, AnswerRecord, HistoryTurn, answer_question, build_context, configured_client, describe_page, keep_citations,
 )
@@ -1062,7 +1063,11 @@ async def run_case(case: Case, client, embedder) -> Result:
     return result
 
 
-async def run_cases(only: list[int]) -> None:
+async def run_cases(only: list[int], instructions: Path | None = None) -> None:
+    """Run the cases (or `only` those), with the chat's instructions, or those in a file to compare a
+    draft with them without changing chat.py; the report's name then says which file."""
+    if instructions is not None:
+        chat.INSTRUCTIONS = instructions.read_text(encoding="utf-8")
     client, embedder = configured_client(), configured_embedder()
     chosen = [(number, case) for number, case in enumerate(CASES, 1) if not only or number in only]
     results = []
@@ -1078,7 +1083,8 @@ async def run_cases(only: list[int]) -> None:
     finally:
         await engine.dispose()
     REPORTS.mkdir(exist_ok=True)
-    path = REPORTS / f"chat_eval_{datetime.now():%Y%m%d_%H%M%S}.json"
+    label = f"_{instructions.stem}" if instructions is not None else ""
+    path = REPORTS / f"chat_eval_{datetime.now():%Y%m%d_%H%M%S}{label}.json"
     path.write_text(json.dumps([asdict(result) for result in results], indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     total = sum(result.cost_usd for result in results)
     # The median is over every answer (a follow-up case gives two); before 2026-12-02 it was over each
@@ -1123,5 +1129,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate the chat assistant, or list answers rated down.")
     parser.add_argument("--only", type=int, nargs="*", default=[], help="run only these case numbers (1-based)")
     parser.add_argument("--from-feedback", action="store_true", help="list answers users rated down")
+    parser.add_argument("--instructions", type=Path, help="a file of instructions to use in place of chat.py's")
     args = parser.parse_args()
-    asyncio.run(from_feedback() if args.from_feedback else run_cases(args.only))
+    asyncio.run(from_feedback() if args.from_feedback else run_cases(args.only, args.instructions))

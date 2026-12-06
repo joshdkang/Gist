@@ -2937,3 +2937,42 @@ both injections ignored.
   a range end flagged in case 14, whose "none in 2017" is the 0% low; and a miscount in case 16, where
   the item count check read the theme's "316 of 350" against its items' counts.
 
+
+### A trimmed chat prompt, compared with v20 (2026-12-06)
+
+The prompt grew from 451 words (v1) to 1,947 (v20) while answers kept a median of about 200 words and
+a handful of faults per run, and some rules had caused faults of their own (v20's "apart from" example
+copied for years inside a band; v19's hand counts turning a true "most" into a wrong "7 of the 8";
+rule 2's wording repeated to users, "treat their points as theirs and not as a count"). So a trimmed
+prompt (`evals/chat_prompts/trimmed.txt`, 764 words) was compared with v20: every behaviour kept, each
+rule stated once, the tools' fields pointed to rather than restated, and the examples dropped. The eval
+gained `--instructions FILE` to run with a draft without changing chat.py (the report's name carries the
+file's name). Two runs of each, alternated (about $2.80):
+
+| | v20 (3 runs, one from 2026-12-05) | trimmed (2 runs) |
+|---|---|---|
+| Median answer | 194–201 words | 241–244 words |
+| Answers over 250 words | 1 each | 12 and 13 |
+| Tool calls | 44–46 | 59–62 |
+| Cost | $0.64–0.66 | $0.73–0.80 |
+| Uncounted "most" flags | 3–5 | 13–14 |
+
+The trimmed prompt brought back the faults the long rules were written for:
+- **Groups of themes** (v11, v16, v18): "The food themes are mostly positive", "Most of the food and drink
+  themes rate higher than average" (case 3's v17 fault, word for word in substance), "Users mostly bring
+  up technical problems".
+- **A list summed up as one topic** (v14): "The newest reviews are mostly about push notifications", in
+  both trimmed runs; both v20 runs open with the counts ("4 of the 10 raise it").
+- **Uncounted "most" in openings**: cases 16, 18, 23, 24 and 25 in one or both runs.
+- A quote cited to the wrong review (case 23) and a word cited that no review shown contains (case 7).
+
+v20 is not clean either: its runs have group claims in cases 1, 3 and 11 ("Dishes and drinks mostly
+rate higher", "The themes raised most often are mostly complaints"), but fewer, and case 20 is right in
+all three. The length is partly a confound: the draft dropped "about 150 words" and kept only "Be
+brief".
+
+**Decision: keep v20's rules.** The specific rules and their examples do work the general statements
+don't; what the trim showed is which faults each rule holds back. The rules found to cause faults are
+fixed one at a time instead, each compared over two runs: the "apart from" example, the hand count, and
+rule 2's wording. The three v20 runs also measure the run-to-run spread on one prompt: uncounted "most"
+3 to 5, series claims 4 to 6, so a difference of one or two flags between versions is noise.
