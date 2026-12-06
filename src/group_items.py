@@ -16,6 +16,7 @@ counts leave out of the rankings.
 A theme is due when enough of its names (roots) have never been seen by a grouping: every theme with
 new names on a backfill, at least MIN_NEW_NAMES of them in the worker.
 """
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -33,6 +34,7 @@ MODEL = discover.MODEL  # Sonnet, as consolidation
 PROMPT_VERSION = 1  # see docs/decisions.md
 MIN_NEW_NAMES = 10  # names never grouped that make a theme due in the worker
 MAX_NAMES_SHOWN = 400  # the most common; a longer tail waits for a later grouping
+CONCURRENCY = 3  # requests in flight at once
 MAX_OUTPUT_TOKENS = 16000
 MAX_ATTEMPTS = 2
 
@@ -282,8 +284,8 @@ async def run_grouping(
     dry_run: bool = False,
     run: AnalysisRun | None = None,
 ) -> tuple[AnalysisRun, GroupingOutcome]:
-    """Group the item names of each of the given themes that is due, one request per theme, applying
-    each as it comes back (unless dry_run), recorded as a `group items` step. A theme whose request
+    """Group the item names of each of the given themes that is due, one request per theme (several
+    in flight), applying each as it comes back (unless dry_run), recorded as a `group items` step. A theme whose request
     fails is noted and left for a later run; the others still go ahead."""
     entity_id = entity.id
     due = await themes_due(db, theme_ids, min_new)
@@ -291,21 +293,35 @@ async def run_grouping(
     tracked = await begin_step(db, entity_id, StepKind.GROUP_ITEMS, MODEL, run)
     outcome = GroupingOutcome()
     try:
-        for theme_id in due:
-            theme = themes[theme_id]
-            names = (await item_names(db, theme_id))[:MAX_NAMES_SHOWN]
-            if not names:
-                continue
-            try:
-                grouping = await request_grouping(client, entity, theme, names, outcome)
-            except RuntimeError as error:
-                outcome.failed.append(f"{theme.name}: {error}")
-                continue
-            outcome.themes.append(ThemeGrouping(theme_id, theme.name, names, grouping.groups))
-            if not dry_run:
-                merged, marked = await apply_grouping(db, tracked.run.id, names, grouping)
-                outcome.merged += merged
-                outcome.restating_marked += marked
+        # Names are read first, on the one session; the requests then go out CONCURRENCY at a time,
+        # and each grouping is applied as it comes back. Themes don't share names, so order is free.
+        theme_names = {theme_id: (await item_names(db, theme_id))[:MAX_NAMES_SHOWN] for theme_id in due}
+        semaphore = asyncio.Semaphore(CONCURRENCY)
+
+        async def one(theme_id: int) -> tuple[int, Grouping | None]:
+            async with semaphore:
+                try:
+                    return theme_id, await request_grouping(client, entity, themes[theme_id], theme_names[theme_id], outcome)
+                except RuntimeError as error:
+                    outcome.failed.append(f"{themes[theme_id].name}: {error}")
+                    return theme_id, None
+
+        tasks = [asyncio.create_task(one(theme_id)) for theme_id in due if theme_names[theme_id]]
+        try:
+            for finished in asyncio.as_completed(tasks):
+                theme_id, grouping = await finished
+                if grouping is None:
+                    continue
+                names = theme_names[theme_id]
+                outcome.themes.append(ThemeGrouping(theme_id, themes[theme_id].name, names, grouping.groups))
+                if not dry_run:
+                    merged, marked = await apply_grouping(db, tracked.run.id, names, grouping)
+                    outcome.merged += merged
+                    outcome.restating_marked += marked
+        except BaseException:
+            for task in tasks:
+                task.cancel()
+            raise
     except Exception as error:
         await tracked.fail(db, error, input_tokens=outcome.input_tokens, output_tokens=outcome.output_tokens)
         raise
