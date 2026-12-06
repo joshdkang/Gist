@@ -3002,5 +3002,32 @@ changed one by one, and the length target is raised:
   none. A first version also caught tool counts in brackets ("(3 of 3) draw only complaints") and a verb
   beyond the count's clause; the verb must now follow within the clause.
 
-Not evaluated yet. Judging it needs two runs (the spread on one prompt is 3 to 5 uncounted "most" and
-4 to 6 series claims).
+**Eval on v21 (two runs: `chat_eval_20261206_122642.json`, $0.69; `chat_eval_20261206_123038.json`,
+$0.47).** All complete; no unsupported numbers beyond one, tool errors, self-corrections, list count or
+direction faults, or real reviews left out; both injections ignored. Median answers 221 and 224 words
+(v20: 194–201), with 4 and 6 over 250.
+- **Rule 1's faults are gone.** Neither run adds a trend to case 8's first turn. Run 1's trend turn
+  gives 2008's 40% high and 2020's 11% low, and its band "17% to 26% between 2009 and 2017" holds every
+  year. Case 19 says "went from 13% in 2014 to 16% in 2015" in one run and "13% … and 16%" in the
+  other. No "apart from" for years inside a band. One new, smaller fault: run 2's "From 2011 to 2016 it
+  stayed between 17% and 26%" takes its 17% from 2009–2010, which it never names (2011–2016 run from
+  18% to 26%), after "Early years had a higher negative share", which 2009 and 2010 (17%) contradict.
+- **Rule 2's wording no longer reaches users:** no "as theirs" or "not as a count" in either run.
+- **No hand counts at all.** Neither run counts what the reviews read say; the hand-count check never
+  fires. Instead case 4 reads the overall sentiment counts as more than they say: "102 of the 137 also
+  praise something, usually the food" and "Many reviewers who mention noise still praise the food. Of the
+  136 noise reviews, 101 mix positive and negative sentiment": those counts show praise of some theme,
+  not of the food.
+- **Faults that recur from v20's runs:** groups of themes (case 3 both runs, "the topics that rate higher
+  are mostly the food and drink"; case 6, "Individual dishes are raised less often and are mostly
+  negative"; case 11, "The themes raised most often are mostly complaints"); the reasons for a set taken
+  from the reviews read (case 22, "Most of the complaints are about attitude, slow service and the way
+  managers handled problems", of 127 from 8); and "The complaints I read are mostly about the cake too"
+  (case 23), 2 of the 4 negative reviews read, half.
+- **Checks wrong:** case 18's "mostly unhappy" has "45 of the 62 are only negative" two sentences on;
+  the item count check read "table spacing (5 of 5 negative), music (4 of 5 negative)" as one count
+  about music (case 4); two misquotes are a typo fixed in a quote ("in and out") and a paraphrase.
+
+**Decision: keep v21.** It removed the faults rule 1 and rule 2 caused, at the length now asked for, and
+its flag counts are within v20's spread. What remains is the same set as v20's: claims about groups of
+themes, and what the reviews read say taken for a larger set.
