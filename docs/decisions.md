@@ -3252,3 +3252,13 @@ still negative" with 2015's 95% left out), rightly corrected. Every correction r
 - No caveat lost; `changed_unasked` listed only sentences tied to a correction.
 The number corrected varies from run to run (14 and 5) with the drafts: the same questions draw more
 or fewer faults.
+
+**Checked in the browser (2026-12-06).** The real app (API and frontend dev servers, Edge driven by
+Playwright, signed in as the development account) answered two questions on Cochon with the check on.
+The window showed each tool's line, then "Writing the answer…", "Checking the answer…" and, both times,
+"Correcting the answer…", then the corrected answer (formatted, with Copy and feedback); no console
+errors. Timings for "Which desserts do people like most?": tools from 3 s, checking from 8.6 s,
+correcting from 15.4 s, answer at 18.6 s. One weakness: "Writing the answer…" appears only when the
+draft's text starts, after the model has thought, and the text then arrives within a fraction of a
+second, so the line shows for about 0.2 s (one run missed it entirely), while the previous tool's line
+stays up through the model's thinking.
