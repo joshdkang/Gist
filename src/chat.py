@@ -437,6 +437,12 @@ async def answer_question(
 
     for round_number in range(MAX_TOOL_ROUNDS + 1):
         last_round = round_number == MAX_TOOL_ROUNDS
+        # A round after tool calls usually writes the answer, and its thinking comes before any text:
+        # announced only when text began, the line showed for a fraction of a second while the last
+        # tool's line stood through the thinking. If the round calls another tool, its line replaces this.
+        announced = holding and round_number > 0
+        if announced:
+            yield ToolStarted("draft", "Writing the answer")
         async with client.messages.stream(
             model=record.model,
             max_tokens=MAX_TOKENS,
@@ -449,7 +455,8 @@ async def answer_question(
             async for event in stream:
                 if event.type != "text" or not event.text:
                     continue
-                if holding and not record.parts:
+                if holding and not announced:   # the first round, which may answer without tools
+                    announced = True
                     yield ToolStarted("draft", "Writing the answer")
                 record.parts.append(event.text)
                 if not holding:

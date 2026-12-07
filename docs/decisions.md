@@ -3262,3 +3262,10 @@ correcting from 15.4 s, answer at 18.6 s. One weakness: "Writing the answer…" 
 draft's text starts, after the model has thought, and the text then arrives within a fraction of a
 second, so the line shows for about 0.2 s (one run missed it entirely), while the previous tool's line
 stays up through the model's thinking.
+
+**"Writing the answer" from the start of the round.** The line is now sent as each round after a tool
+call begins, so it stands through the model's thinking instead of flashing up as the text arrives; if
+the round calls another tool, that tool's line replaces it. The first round, which may answer without
+calling a tool, still announces it when its text begins (before that the window says "Thinking…").
+Tested with the scripted client (the tool's line, then "Writing the answer" once, then "Checking the
+answer"); not rechecked in the browser.

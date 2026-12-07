@@ -710,3 +710,17 @@ def test_a_correction_may_change_only_the_sentences_named():
     # A caveat no problem named, deleted by the correction, is reported.
     lost = "It rose from 13% to 16%. 3 of the 8 praise it [r:1][r:2][r:3]."
     assert dropped_sentences(draft, lost, ["It fell from 13% to 16%.", "3 of the 8"]) == ["I didn't count other wording."]
+
+
+async def test_writing_the_answer_shows_from_the_start_of_the_round_after_tools(call, db, seeded, chat_setup, monkeypatch):
+    monkeypatch.setattr(config.settings, "chat_verify", True)
+    client = chat_setup(ScriptedClient(
+        [tool("theme_reviews", theme_id=seeded.service.id, limit=3)],
+        [text("Service comes up in 30 of the 40 reviews.")],
+        checks=[[]],
+    ))
+    events = events_of(await ask(call, seeded.entity_id))
+    tools = [data["name"] for name, data in events if name == "tool"]
+    # The tool, then "Writing the answer" as the next round starts (before its thinking), once.
+    assert tools == ["theme_reviews", "draft", "check"]
+    assert len(client.requests) == 2
