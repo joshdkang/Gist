@@ -591,6 +591,7 @@ export default function ThemePage() {
       filter={ratingFilter}
       onFilterChange={changeRatingFilter}
       title="Ratings of these reviews"
+      stacked
       hints={{
         idle: "Select a rating to see only those reviews.",
         active: "The counts, the trend and the reviews cover only the selected ratings.",
@@ -737,7 +738,7 @@ export default function ThemePage() {
           </>
         )}
         {desktop && ratingsCard ? (
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
             <div className="lg:sticky lg:top-4">{ratingsCard}</div>
             {reviewsList}
           </div>

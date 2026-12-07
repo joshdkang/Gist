@@ -79,10 +79,10 @@ export function Toggle<T extends string>({
 }
 
 /**
- * The page's maximum width, padding included: wider in the desktop layout (1360px of content inside
- * its 40px sides). The header uses it too, so they line up.
+ * The page's maximum width, padding included: wider in the desktop layout (1600px of content inside
+ * its 40px sides), a readable column in the mobile layout. The header uses it too, so they line up.
  */
-export const pageWidth = (layout: Layout) => (layout === "desktop" ? "max-w-[1440px]" : "max-w-[1080px]");
+export const pageWidth = (layout: Layout) => (layout === "desktop" ? "max-w-[1680px]" : "max-w-[1080px]");
 
 /** A page's frame. `width` fixes a narrower one (a form); by default it follows the layout. */
 export function Page({ children, width }: { children: React.ReactNode; width?: string }) {

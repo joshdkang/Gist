@@ -370,10 +370,11 @@ function Conversation({
               }
             }}
             maxLength={MAX_QUESTION}
-            rows={2}
+            rows={1}
             placeholder={empty ? "Ask a question about these reviews" : "Ask a follow-up question"}
             aria-label="Your question"
-            className="min-h-11 flex-1 resize-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-fg"
+            // One line, as tall as the Ask button with its text centred; it grows as a question wraps.
+            className="box-border max-h-40 min-h-11 flex-1 resize-none rounded-lg border border-line-strong bg-surface px-3 py-[9px] leading-6 text-fg [field-sizing:content]"
           />
           <button
             type="submit"

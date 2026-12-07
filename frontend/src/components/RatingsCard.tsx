@@ -120,6 +120,7 @@ export function RatingsCard({
   onFilterChange,
   title = "Ratings",
   hints = { idle: "Select a rating to see its themes.", active: "Themes below count only the selected ratings." },
+  stacked = false,
 }: {
   ratings: RatingSummary;
   filter: RatingFilter | null;
@@ -127,6 +128,8 @@ export function RatingsCard({
   title?: string;
   /** What selecting a bar does, before and after one is selected. */
   hints?: { idle: string; active: string };
+  /** The average and the count on one line, the bars on their own below (a narrow column). */
+  stacked?: boolean;
 }) {
   // The desktop layout's compact card (the mockup): the average beside long, thin bars.
   const compact = useLayout() === "desktop";
@@ -161,19 +164,23 @@ export function RatingsCard({
         <div
           key={JSON.stringify(summary.scale)}
           className={
-            compact
-              ? "flex flex-wrap items-center gap-x-7 gap-y-4"
-              : "grid gap-5 md:grid-cols-[220px_minmax(0,480px)] md:gap-10"
+            stacked
+              ? "flex flex-col gap-3"
+              : compact
+                ? "flex flex-wrap items-center gap-x-7 gap-y-4"
+                : "grid gap-5 md:grid-cols-[220px_minmax(0,480px)] md:gap-10"
           }
         >
-          <div className={compact ? "flex flex-col gap-0.5" : "flex flex-col gap-2"}>
+          <div className={stacked ? "flex flex-col gap-1" : compact ? "flex flex-col gap-0.5" : "flex flex-col gap-2"}>
             {several && <p className="text-sm font-semibold">{describeScale(summary.scale)}</p>}
-            <Headline summary={summary} compact={compact} />
-            <p className="text-sm text-muted">
-              {formatNumber(summary.count)} {summary.count === 1 ? "rating" : "ratings"}
-            </p>
+            <div className={stacked ? "flex flex-wrap items-baseline gap-x-4" : "contents"}>
+              <Headline summary={summary} compact={compact} />
+              <p className="text-sm text-muted">
+                {formatNumber(summary.count)} {summary.count === 1 ? "rating" : "ratings"}
+              </p>
+            </div>
           </div>
-          <div className={compact ? "min-w-0 flex-[1_1_240px]" : "contents"}>
+          <div className={stacked ? "min-w-0" : compact ? "min-w-0 flex-[1_1_240px]" : "contents"}>
           <Distribution
             compact={compact}
             summary={summary}

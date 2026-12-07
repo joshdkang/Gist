@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { card, ErrorNote, Loading } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -16,10 +16,14 @@ const TOP = 10;
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** One item's reviews by sentiment, as a bar as long as its share of the most named item's count. */
-function ItemBar({ counts, scale }: { counts: SentimentCounts; scale: number }) {
+/** The list in blocks of TOP, each shown as two columns. */
+const blocks = (items: ItemSummary[]) =>
+  Array.from({ length: Math.ceil(items.length / TOP) }, (_, index) => items.slice(index * TOP, (index + 1) * TOP));
+
+/** One item's reviews by their sentiment about it, as shares of a full-length bar. */
+function ItemBar({ counts }: { counts: SentimentCounts }) {
   return (
-    <span className="flex h-2 overflow-hidden rounded-[2px]" style={{ width: `${scale * 100}%` }} aria-hidden="true">
+    <span className="flex h-2 w-full overflow-hidden rounded-[2px]" aria-hidden="true">
       {SENTIMENTS.map(({ key, bar }) =>
         counts[key] ? <span key={key} className={`${bar} h-full`} style={{ width: `${(counts[key] / counts.total) * 100}%` }} /> : null,
       )}
@@ -53,7 +57,10 @@ export function ItemsCard({
 }) {
   const [order, setOrder] = useState<ItemOrder>("reviews");
   const [find, setFind] = useState("");
-  const [showAll, setShowAll] = useState(false);
+  // "Show all" keeps the list the height the top 10 took and scrolls it, so the card doesn't grow.
+  const [listHeight, setListHeight] = useState<number | null>(null);
+  const showAll = listHeight !== null;
+  const list = useRef<HTMLDivElement>(null);
   const params = appendSearch(appendRatingFilter(new URLSearchParams(), ratingFilter), search);
   const items = useQuery({
     queryKey: ["theme-items", entityId, themeId, ratingFilter, search],
@@ -70,7 +77,6 @@ export function ItemsCard({
   const wanted = find.trim().toLowerCase();
   const matching = wanted ? ranked.filter((item) => item.name.toLowerCase().includes(wanted)) : ranked;
   const shown = showAll || wanted ? matching : matching.slice(0, TOP);
-  const most = Math.max(1, ...data.items.map((item) => item.review_count));
   const caption = ITEM_ORDERS.find((option) => option.key === order)!.caption;
   const itself = data.theme_itself;
   const [firstName, ...otherNames] = data.theme_itself_names.map((name) => name.name);
@@ -116,38 +122,46 @@ export function ItemsCard({
         </div>
       </div>
       <p className="px-5 pt-2.5 text-[13px] text-muted">{caption}</p>
-      {/* Two columns read down the first, then the second: rows are set to half the list. */}
+      {/* Blocks of ten, each two columns reading down the first, then the second (1-5 beside 6-10,
+          then 11-15 beside 16-20), so a long list keeps its order as it scrolls. */}
       <div
-        className={`grid flex-1 grid-flow-col grid-cols-2 content-start gap-x-2.5 gap-y-0.5 px-2.5 pt-2 pb-1 ${
-          showAll && !wanted ? "max-h-[440px] overflow-y-auto" : ""
-        }`}
-        style={{ gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, auto)` }}
+        ref={list}
+        className={`flex flex-1 flex-col gap-y-0.5 px-2.5 pt-2 pb-1 ${showAll && !wanted ? "overflow-y-auto" : ""}`}
+        style={showAll && !wanted ? { height: listHeight ?? undefined, flex: "none" } : undefined}
       >
-        {shown.map((item) => {
-          const isSelected = item.id === selected;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => onSelect(isSelected ? null : item)}
-              className={`flex min-w-0 flex-col gap-1.5 rounded-lg border px-2 py-2 text-left hover:bg-subtle ${
-                isSelected ? "border-primary bg-subtle" : "border-transparent"
-              }`}
-            >
-              <span className="flex w-full items-baseline gap-1.5">
-                <span className="w-5 shrink-0 text-right text-xs text-muted">{ranked.indexOf(item) + 1}</span>
-                <span className="min-w-0 flex-1 truncate font-medium" title={item.name}>
-                  {capitalize(item.name)}
-                </span>
-                <span className="text-sm whitespace-nowrap tabular-nums">{itemFigure(item, order, data.theme_reviews)}</span>
-              </span>
-              <span className="flex w-full pl-[26px]">
-                <ItemBar counts={item.sentiment} scale={item.review_count / most} />
-              </span>
-            </button>
-          );
-        })}
+        {blocks(shown).map((block) => (
+          <div
+            key={block[0].id}
+            className="grid grid-flow-col grid-cols-2 gap-x-2.5 gap-y-0.5"
+            style={{ gridTemplateRows: `repeat(${Math.ceil(block.length / 2)}, auto)` }}
+          >
+            {block.map((item) => {
+              const isSelected = item.id === selected;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onSelect(isSelected ? null : item)}
+                  className={`flex min-w-0 flex-col gap-1.5 rounded-lg border px-2 py-2 text-left hover:bg-subtle ${
+                    isSelected ? "border-primary bg-subtle" : "border-transparent"
+                  }`}
+                >
+                  <span className="flex w-full items-baseline gap-1.5">
+                    <span className="w-5 shrink-0 text-right text-xs text-muted">{ranked.indexOf(item) + 1}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium" title={item.name}>
+                      {capitalize(item.name)}
+                    </span>
+                    <span className="text-sm whitespace-nowrap tabular-nums">{itemFigure(item, order, data.theme_reviews)}</span>
+                  </span>
+                  <span className="flex w-full pl-[26px]">
+                    <ItemBar counts={item.sentiment} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </div>
       {shown.length === 0 && (
         <p className="px-5 pb-2 text-sm text-muted">{wanted ? `No item matches “${find.trim()}”.` : "No items named yet."}</p>
@@ -170,7 +184,7 @@ export function ItemsCard({
           {matching.length > TOP && !wanted && (
             <button
               type="button"
-              onClick={() => setShowAll(!showAll)}
+              onClick={() => setListHeight(showAll ? null : (list.current?.offsetHeight ?? 400))}
               className="h-9 shrink-0 rounded-lg border border-line-strong bg-surface px-3.5 text-sm"
             >
               {showAll ? `Show the top ${TOP}` : `Show all ${formatNumber(matching.length)} items`}

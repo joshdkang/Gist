@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/format";
 import type { ChatCitation, ChatFeedback, ChatMessage } from "@/lib/types";
 
 const PROSE =
-  "leading-relaxed [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_p:first-child]:mt-0 [&_strong]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5";
+  "leading-snug [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_p:first-child]:mt-0 [&_strong]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5";
 
 /**
  * An answer's text: markdown as the answers use it (paragraphs, lists, bold, the odd table), with its
