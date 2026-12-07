@@ -3309,3 +3309,48 @@ pineapple upside-down cake 137 (20%); choosing it gave 137 reviews, 10 of them n
 matching its counts), and by a Playwright test in `e2e/theme.spec.ts` (choosing the most named item lists as many
 reviews as its count, each listing the item; the trend becomes the item's). The whole end-to-end suite
 passes on desktop and mobile, signed in as a new test account (gist-e2e-test@example.com).
+
+### Chat prompt v22: the item chosen on a theme's page (2026-12-07)
+
+The Items card lets a theme's page show only the reviews naming one item, with the sentiment chips
+then meaning the sentiment about the item. The chat didn't see the item: a question asked about "these
+reviews" was answered about the whole theme. Now:
+
+- **What is on screen** (`ChatPage`) takes `items`, each with the sentiments about it the reviews are
+  limited to, and the theme's page sends the item chosen with its chip ("negative about it only").
+  `describe_page` adds it among the filters: "themes: Desserts (id 10372); reviews naming the item
+  pineapple upside down cake (id 128, negative about it only)". An item not under the page's theme is
+  left out, as a stale theme is.
+- **The tools can reproduce the set.** `theme_reviews` takes `item_sentiment` (the endpoint's), and its
+  `listed` counts the reviews returned by the items they name with the sentiment about each
+  (`by_item`), so the model copies a count of the item's reviews rather than counting down the list.
+  `theme_items` already gives the size of the whole set under the screen's other filters.
+- **Prompt v22**, one sentence in rule 9: an item on screen is one of the filters, passed to
+  `theme_reviews` as `item_ids` (with `item_sentiment`), and its count taken from `theme_items` with the
+  screen's other filters.
+
+Two eval cases, added last so the numbers `verify_set.json` uses stay the same: Desserts with the
+pineapple upside-down cake and "Negative" chosen, "Why don't people like it?" (the set is its 10
+negative reviews), and with the cake chosen, "Is this getting worse?" (its trend). Tested in
+`test_items.py` (the wording, a stale item left out, the tool's reviews and counts against the
+endpoint's) and `chat.spec.ts` (the item and its chip sent with the question).
+
+**Evaluated** (`chat_eval_20261207_114053`, all 29 cases with the answer check, $0.96, median 15 s):
+
+- **Case 28, "Why don't people like it?"** with the cake and "Negative" chosen: it called `theme_items`
+  and then `theme_reviews` with `item_ids` [128] and `item_sentiment` negative, read all 10 of the
+  set, and opened with "Only 10 of the 137 Desserts reviews that name the pineapple upside down cake
+  (7%) are negative about it" (the card's counts). Every reason it gives is in the review it cites
+  (two 4-star reviews calling the cake a letdown, one comparing it with a muffin; the 1-star and two
+  2-star reviews unhappy about other things too), and it says which four give no reason.
+- **Case 29, "Is this getting worse?"** with the cake chosen: it used `item_trend`, gave the
+  negative share by year (0% to 9% in 2011 to 2018, then 2 of 12 in 2019 and 2 of 9 in 2021) and said
+  the rise rests on too few reviews to call. The figures match the trend. One false flag: the count
+  check read "137 of the 698 Desserts reviews name the cake" as the count of the item called "cake" (3
+  reviews), and the answer check had the draft corrected, which left it unchanged. The check now
+  accepts a count that belongs to a longer item name containing the one written; over the 1,240
+  saved answers and drafts it changes only this flag, and a planted wrong count is still caught
+  (`test_evals.py`).
+- **The other 27 cases** behave as on v21: 11 answers of 31 corrected (5 to 14 in the last four runs),
+  and the remaining flags are the known kinds (a count whose citations follow in a list, "mostly"
+  where the overview supports it).

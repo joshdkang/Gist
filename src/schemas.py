@@ -470,12 +470,21 @@ class ChatPageTheme(BaseModel):
     sentiments: list[Sentiment] = Field(default=[], max_length=4)
 
 
+class ChatPageItem(BaseModel):
+    """An item chosen on a theme's page, with the sentiments about it its reviews are limited to."""
+    id: int
+    sentiments: list[Sentiment] = Field(default=[], max_length=4)
+
+
 class ChatPage(BaseModel):
     """What the user has on screen when they ask, so a question can refer to it ("why is this so
     negative?"): the page and the filters set on it, in the API's own terms."""
 
     view: ChatView
     themes: list[ChatPageTheme] = Field(default=[], max_length=50, description="The theme's page, or the themes ticked")
+    items: list[ChatPageItem] = Field(
+        default=[], max_length=10, description="On a theme's page: the items chosen, its reviews being those naming one"
+    )
     match: Literal["any", "all"] = "any"
     rating: list[Annotated[str, Field(max_length=100)]] = Field(default=[], max_length=20)
     rating_scale: dict[str, Any] | None = None

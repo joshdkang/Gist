@@ -576,7 +576,16 @@ def miscounted(answer: str, results: list[str]) -> list[str]:
                     }
                     if named:
                         candidates.append(named)
-                if candidates and not any(
+                # A short name can stand for a longer one in the same set: "137 of the 698 name the
+                # cake" is the pineapple upside down cake's count, not that of the item called "cake".
+                shortened = {name.lower() for named in candidates for name in named}
+                longer_fits = any(
+                    part in counts
+                    for total, themes in sets if total == whole
+                    for name, counts in themes.items()
+                    if any(short in name.lower() and short != name.lower() for short in shortened)
+                )
+                if candidates and not longer_fits and not any(
                     part in counts for named in candidates for counts in named.values()
                 ):
                     given = ", ".join(f"{name}: {max(counts)}" for name, counts in candidates[0].items())

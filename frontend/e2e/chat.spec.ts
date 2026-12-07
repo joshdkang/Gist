@@ -162,12 +162,24 @@ test.describe("chat", () => {
     await expect.poll(() => asked.length).toBe(1);
     expect(asked[0].page).toEqual({ view: "theme", themes: [{ id: themeId, sentiments: ["negative"] }] });
 
+    // With an item chosen, the sentiment chips are about the item, and go with it.
+    await page.getByRole("button", { name: "Close the chat" }).click();
+    await page.getByRole("region", { name: "Items" }).getByRole("button").first().click();
+    await page.getByRole("group", { name: "Filter by sentiment" }).getByRole("button", { name: /^Positive/ }).click();
+    await (await openChat(page)).getByRole("textbox", { name: "Your question" }).fill("Why do they like it?");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => asked.length).toBe(2);
+    const sent = asked[1].page as { themes: unknown; items: { id: number; sentiments: string[] }[] };
+    expect(sent.themes).toEqual([{ id: themeId, sentiments: [] }]);
+    expect(sent.items).toHaveLength(1);
+    expect(sent.items[0].sentiments).toEqual(["positive"]);
+
     await page.goto(`${entityPath}/reviews?q=wait`);
     await expect(page.getByRole("heading", { name: /reviews?$/ }).first()).toBeVisible();
     await (await openChat(page)).getByRole("textbox", { name: "Your question" }).fill("And these?");
     await page.keyboard.press("Enter");
-    await expect.poll(() => asked.length).toBe(2);
-    expect(asked[1].page).toEqual({ view: "reviews", themes: [], match: "any", q: "wait", search_mode: "words" });
+    await expect.poll(() => asked.length).toBe(3);
+    expect(asked[2].page).toEqual({ view: "reviews", themes: [], match: "any", q: "wait", search_mode: "words" });
   });
 
   test("a limit reached keeps the question to ask again", async ({ page }) => {

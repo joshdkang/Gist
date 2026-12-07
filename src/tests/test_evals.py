@@ -581,6 +581,24 @@ def test_miscounted_checks_item_counts():
     ]
 
 
+def test_a_short_name_may_stand_for_a_longer_item():
+    import json
+
+    from chat_questions import miscounted
+
+    # v22's eval: "137 of the 698 name the cake" meant the pineapple upside down cake, not the item "cake".
+    def counted(name: str, reviews: int) -> dict:
+        return {"id": reviews, "name": name, "reviews": reviews, "share_of_theme_pct": "1%",
+                "sentiment": {"positive": reviews, "negative": 0, "mixed": 0, "neutral": 0}}
+
+    items = json.dumps({"theme_id": 1, "theme_reviews": 698, "theme_itself": None, "items": [
+        counted("pineapple upside down cake", 137), counted("cake", 3)]})
+    assert miscounted("Overall, 137 of the 698 Desserts reviews (20%) name the cake.", [items]) == []
+    assert miscounted("Overall, 130 of the 698 Desserts reviews (19%) name the cake.", [items]) == [
+        "'130 of the 698' (cake: 3 of the 698)",
+    ]
+
+
 def test_self_corrections_and_list_counts_are_flagged():
     from chat_questions import list_count_mismatches, self_corrections
 

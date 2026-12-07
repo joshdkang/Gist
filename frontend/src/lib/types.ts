@@ -301,6 +301,8 @@ export interface ReviewFacets {
 export interface ChatPage {
   view: "entity" | "theme" | "reviews" | "changes" | "summary";
   themes?: { id: number; sentiments: Sentiment[] }[];
+  /** On a theme's page: the items chosen, with the sentiments about them the reviews are limited to. */
+  items?: { id: number; sentiments: Sentiment[] }[];
   match?: "any" | "all";
   rating?: string[];
   rating_scale?: RatingScale;

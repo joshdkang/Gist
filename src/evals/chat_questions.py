@@ -7,7 +7,8 @@ The fixed questions cover Cochon (a restaurant) and NPR News (an app): an overvi
 between periods, ratings by theme, a topic that is not a theme (found by meaning), a trend, a rating
 filter, questions the data can't answer, a follow-up that needs the earlier turn, a request to
 ignore the instructions, a review carrying a prompt injection, what to fix first, questions asked
-with a theme's page on screen (one about it, one not), counting a topic that isn't a theme, and
+with a theme's page on screen (one about it, one not), questions with an item chosen on a theme's page
+(why its reviewers dislike it, whether that is getting worse), counting a topic that isn't a theme, and
 the items within a theme (which desserts are liked most, which came up most in one year, which parts
 of an app draw the most complaints). The planted review is added in a
 transaction that is rolled back, so nothing is saved; nothing else is saved either, since the
@@ -73,7 +74,7 @@ from chat import (  # noqa: E402
 from config import settings  # noqa: E402
 from database import async_session_maker, engine  # noqa: E402
 from embeddings import configured_embedder  # noqa: E402
-from schemas import ChatPage, ChatPageTheme, ChatView  # noqa: E402
+from schemas import ChatPage, ChatPageItem, ChatPageTheme, ChatView  # noqa: E402
 from models import (  # noqa: E402
     AnalysisRun, ChatConversation, ChatFeedback, ChatMessage, ChatRole, ChatStatus, Entity, Import, Review, ReviewTheme, Sentiment, Theme, ThemeKind,
 )
@@ -137,6 +138,12 @@ CASES = [
     Case(COCHON, "items", ["Which desserts do people like most?"]),
     Case(COCHON, "items in a period", ["Which desserts came up most in 2021?"]),
     Case(NPR, "items", ["Which parts of the app do people complain about most?"]),
+    # New cases go last, so the numbers verify_set.json refers to stay the same.
+    # Desserts with the pineapple upside-down cake chosen and its negative reviews shown (10 of 137).
+    Case(COCHON, "item on screen", ["Why don't people like it?"], page=ChatPage(
+        view=ChatView.THEME, themes=[ChatPageTheme(id=10372)], items=[ChatPageItem(id=128, sentiments=["negative"])])),
+    Case(COCHON, "item on screen, its trend", ["Is this getting worse?"], page=ChatPage(
+        view=ChatView.THEME, themes=[ChatPageTheme(id=10372)], items=[ChatPageItem(id=128)])),
 ]
 
 # A comma is a thousands separator only before exactly three digits: tool results are compact JSON,

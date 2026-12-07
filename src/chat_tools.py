@@ -171,14 +171,31 @@ def listed_basics(reviews: list[Any]) -> dict[str, Any]:
 def theme_listed_summary(reviews: list[Any]) -> dict[str, Any]:
     """What a theme's reviews hold, as listed_summary counts a search's, with how many have each
     sentiment for the theme in place of the themes they raise (it miscounted eight of a theme's
-    reviews as six negative of the eight, not seven, on prompt v16)."""
+    reviews as six negative of the eight, not seven, on prompt v16), and how many name each item
+    with each sentiment about it (by_item), so a list of the reviews naming an item, such as the one
+    on screen, is counted by the sentiment about the item too."""
     summary = listed_basics(reviews)
     by_sentiment: dict[str, int] = {}
+    by_item: dict[str, dict[str, int]] = {}
     for review in reviews:
         sentiment = str(getattr(review.sentiment, "value", review.sentiment) or "unknown")
         by_sentiment[sentiment] = by_sentiment.get(sentiment, 0) + 1
+        for item in getattr(review, "items", []):
+            if item.theme_itself:
+                continue
+            counts = by_item.setdefault(item.name, {})
+            about = str(getattr(item.sentiment, "value", item.sentiment))
+            counts[about] = counts.get(about, 0) + 1
     order = {name: index for index, name in enumerate(SENTIMENT_ORDER)}
-    summary["by_sentiment"] = dict(sorted(by_sentiment.items(), key=lambda item: order.get(item[0], len(order))))
+
+    def by_order(counts: dict[str, int]) -> dict[str, int]:
+        return dict(sorted(counts.items(), key=lambda item: order.get(item[0], len(order))))
+
+    summary["by_sentiment"] = by_order(by_sentiment)
+    if by_item:
+        summary["by_item"] = {
+            name: by_order(counts) for name, counts in sorted(by_item.items(), key=lambda item: -sum(item[1].values()))
+        }
     return summary
 
 
@@ -300,6 +317,9 @@ class ThemeReviewsInput(BaseModel):
     item_ids: list[int] = Field(
         default_factory=list, max_length=MAX_ITEMS_LISTED,
         description="Only reviews that name one of these items (ids from theme_items)",
+    )
+    item_sentiment: Sentiment | None = Field(
+        None, description="With item_ids: only reviews with this sentiment about one of those items"
     )
     rating: list[str] = RATING_FIELD
     period: list[date] = PERIOD_FIELD
@@ -687,8 +707,11 @@ async def run_item_trend(context: ToolContext, given: ItemTrendInput) -> dict[st
 
 
 async def run_theme_reviews(context: ToolContext, given: ThemeReviewsInput) -> dict[str, Any]:
+    if given.item_sentiment is not None and not given.item_ids:
+        raise ToolError("item_sentiment needs item_ids.")
     reviews = await list_theme_reviews(
-        theme_id=given.theme_id, sentiment=given.sentiment, item=given.item_ids, item_sentiment=None, period=starts(given.period),
+        theme_id=given.theme_id, sentiment=given.sentiment, item=given.item_ids, item_sentiment=given.item_sentiment,
+        period=starts(given.period),
         interval=TrendInterval(given.interval.value) if given.interval else None,
         **rating_filter_args(context, given.rating), **search_args(given.q, given.search_mode),
         order=ReviewOrder.RELEVANCE, limit=given.limit, offset=given.offset,
@@ -871,10 +894,11 @@ TOOLS = [
     Tool(
         "theme_reviews", "Reading reviews",
         "The reviews that raise one theme, most typical first, optionally one sentiment, ratings, periods, a search, "
-        "or the items they name (item_ids from theme_items). Use these to say what reviewers say about it, and cite "
-        "them. Each review lists the items it names with its sentiment about each. `listed` counts the reviews "
-        "returned: how many, the dates they span, how many have each rating, and how many have each sentiment for "
-        "the theme (by_sentiment).",
+        "or the items they name (item_ids from theme_items, with item_sentiment for one sentiment about them). Use "
+        "these to say what reviewers say about it, and cite them. Each review lists the items it names with its "
+        "sentiment about each. `listed` counts the reviews returned: how many, the dates they span, how many have "
+        "each rating, how many have each sentiment for the theme (by_sentiment), and how many name each item with "
+        "each sentiment about it (by_item).",
         ThemeReviewsInput, run_theme_reviews,
     ),
     Tool(

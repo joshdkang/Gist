@@ -186,10 +186,12 @@ function Reviews({
   // By relevance: on the theme's topic, varied, and in proportion to its sentiments (the API falls
   // back to newest when the entity's reviews aren't embedded).
   const [order, setOrder] = useState<"relevance" | "newest">("relevance");
+  // With an item chosen, the sentiment chips are about the item, so a sentiment goes with it, not the theme.
+  const chosen = filter === "all" ? [] : [filter];
   useChatPage({
     view: "theme",
-    // The chat's page has no item yet, so a sentiment chosen about an item isn't passed as the theme's.
-    themes: [{ id: theme.id, sentiments: filter === "all" || item ? [] : [filter] }],
+    themes: [{ id: theme.id, sentiments: item ? [] : chosen }],
+    ...(item && { items: [{ id: item.id, sentiments: chosen }] }),
     ...pageFilters(ratingFilter, periods, search),
   });
   const params = appendSearch(appendRatingFilter(new URLSearchParams({ limit: String(PAGE_SIZE) }), ratingFilter), search);

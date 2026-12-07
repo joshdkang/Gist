@@ -35,6 +35,7 @@ from typing import Any
 
 import anthropic
 from anthropic import AsyncAnthropic
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,12 +44,12 @@ from chat_tools import TOOLS_BY_NAME, ToolContext, percent, run_tool, tool_defin
 from config import settings
 from models import ChatMessage, ChatRole, ChatStatus, Entity, Review, Theme, ThemeKind
 from rating_stats import rating_summary
-from routers.themes import list_themes
-from schemas import ChatPage, ChatView
+from routers.themes import get_item, list_themes
+from schemas import ChatPage, ChatPageItem, ChatView
 from search import SearchMode
 from verify_answer import CheckOutcome, check_answer, plain
 
-PROMPT_VERSION = 21
+PROMPT_VERSION = 22
 MAX_TOOL_ROUNDS = 6     # requests that may call tools; one more without tools makes it answer
 MAX_TOKENS = 8000       # per request, adaptive thinking included
 HISTORY_TURNS = 5       # earlier questions and answers sent with a follow-up
@@ -158,8 +159,10 @@ passing the same filters to the tools, and say which reviews the answer covers. 
 reviews on screen first, then any part of them as a part ("40 of these 52 are negative"). Whatever \
 the question asks about them (why they are negative, what they say about price), they stay the set \
 it is about: don't count with a sentiment, search or other filter the screen doesn't have unless \
-the user asks for one (reading the reviews that bear on the question is fine). Otherwise answer \
-about all the reviews.
+the user asks for one (reading the reviews that bear on the question is fine). An item on screen \
+("reviews naming the item ...") is one of the filters: pass it to theme_reviews as item_ids, with \
+item_sentiment for a sentiment about it, and take how many reviews name it, with that sentiment, from \
+theme_items with the screen's other filters. Otherwise answer about all the reviews.
 10. Asked what to fix, improve or prioritise, report what customers mention most and how they feel \
 about it: the themes and topics with the most negative reviews, and their trend or ratings when that \
 helps. Say in a sentence that what to act on first also depends on things the reviews don't show, \
@@ -376,6 +379,8 @@ async def describe_page(db: AsyncSession, entity: Entity, page: ChatPage | None,
         if listed:
             joined = " and " if page.match == "all" else " or "
             parts.append("themes: " + joined.join(listed))
+    if page.items and len(page.themes) == 1:
+        parts.extend(await describe_items(db, entity, page.themes[0].id, page.items))
     if page.rating and page.rating_scale == main_scale:
         parts.append("ratings: " + ", ".join(json.dumps(label, ensure_ascii=False) for label in page.rating))
     if page.interval and page.period:
@@ -386,6 +391,23 @@ async def describe_page(db: AsyncSession, entity: Entity, page: ChatPage | None,
     if page.q and page.q.strip():
         parts.append(f"search by {page.search_mode}: {json.dumps(page.q.strip(), ensure_ascii=False)}")
     return "; ".join(parts) + "."
+
+
+async def describe_items(db: AsyncSession, entity: Entity, theme_id: int, items: list[ChatPageItem]) -> list[str]:
+    """The items chosen on a theme's page, by name and id, with the sentiment about them the reviews
+    are limited to. An item that isn't under the theme (a stale page) is left out, as a theme is."""
+    theme = await db.get(Theme, theme_id)
+    if theme is None or theme.entity_id != entity.id:
+        return []
+    listed = []
+    for chosen in items:
+        try:
+            item = await get_item(db, theme, chosen.id)
+        except HTTPException:
+            continue
+        about = f", {' or '.join(chosen.sentiments)} about it only" if chosen.sentiments else ""
+        listed.append(f"{item.name} (id {item.id}{about})")
+    return ["reviews naming the item " + " or ".join(listed)] if listed else []
 
 
 def with_breakpoint(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:

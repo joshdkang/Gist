@@ -373,6 +373,40 @@ async def test_the_chat_s_item_tools_give_the_endpoints_numbers(call, db, seeded
     assert error and "Item not found" in content
 
 
+async def test_the_chat_sees_an_item_on_screen_and_lists_its_reviews_by_the_sentiment_about_it(call, db, seeded):
+    from chat import describe_page
+    from chat_tools import ToolContext, run_tool
+    from schemas import ChatPage, ChatPageItem, ChatPageTheme, ChatView
+
+    ids = await items_ready(db, seeded)
+    entity = await entity_of(db, seeded)
+    scale = {"type": "numeric", "min": 1, "max": 5}
+
+    def page(theme_id: int, *items: ChatPageItem) -> ChatPage:
+        return ChatPage(view=ChatView.THEME, themes=[ChatPageTheme(id=theme_id)], items=list(items))
+
+    # The item and the sentiment about it, with the screen's other filters.
+    on_screen = await describe_page(db, entity, page(seeded.service.id, ChatPageItem(id=ids["waiter"], sentiments=["negative"])), scale)
+    assert f"themes: Service (id {seeded.service.id}); reviews naming the item waiter (id {ids['waiter']}, negative about it only)" in on_screen
+    # An item of another theme, or of no such id, is left out, as a stale theme is.
+    for stale in (page(seeded.price.id, ChatPageItem(id=ids["waiter"])), page(seeded.service.id, ChatPageItem(id=999999999))):
+        assert "item" not in await describe_page(db, entity, stale, scale)
+
+    # theme_reviews lists exactly those reviews, and counts them by the sentiment about each item.
+    context = ToolContext(db, entity, None, scale)
+    content, error = await run_tool(context, "theme_reviews", {
+        "theme_id": seeded.service.id, "item_ids": [ids["waiter"]], "item_sentiment": "negative", "limit": 10})
+    assert not error, content
+    result = json.loads(content)
+    listed = (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/reviews",
+                         params={"item": [ids["waiter"]], "item_sentiment": "negative", "limit": 20})).json()
+    assert not error and sorted(review["id"] for review in result["reviews"]) == sorted(review["id"] for review in listed)
+    assert result["listed"]["listed"] == 10 and result["listed"]["by_item"]["waiter"] == {"negative": 10}
+    assert "staff" not in result["listed"]["by_item"]  # the theme itself isn't an item
+    content, error = await run_tool(context, "theme_reviews", {"theme_id": seeded.service.id, "item_sentiment": "negative"})
+    assert error and "item_sentiment needs item_ids" in content
+
+
 class WorkerClient:
     """Answers extraction requests (Haiku) as ExtractionClient and grouping requests (Sonnet) with no
     merges; with `fail`, every extraction request raises."""
