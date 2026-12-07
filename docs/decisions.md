@@ -3268,4 +3268,6 @@ call begins, so it stands through the model's thinking instead of flashing up as
 the round calls another tool, that tool's line replaces it. The first round, which may answer without
 calling a tool, still announces it when its text begins (before that the window says "Thinking…").
 Tested with the scripted client (the tool's line, then "Writing the answer" once, then "Checking the
-answer"); not rechecked in the browser.
+answer"), and in the browser: for "Is the wait for a table getting better or worse over the
+years?" the window showed the two tools' lines, then "Writing the answer…" from 5.3 to 12.0 seconds,
+"Checking the answer…" to 18.0, "Correcting the answer…" to 21.2, then the answer.
