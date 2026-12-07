@@ -688,7 +688,7 @@ async def run_item_trend(context: ToolContext, given: ItemTrendInput) -> dict[st
 
 async def run_theme_reviews(context: ToolContext, given: ThemeReviewsInput) -> dict[str, Any]:
     reviews = await list_theme_reviews(
-        theme_id=given.theme_id, sentiment=given.sentiment, item=given.item_ids, period=starts(given.period),
+        theme_id=given.theme_id, sentiment=given.sentiment, item=given.item_ids, item_sentiment=None, period=starts(given.period),
         interval=TrendInterval(given.interval.value) if given.interval else None,
         **rating_filter_args(context, given.rating), **search_args(given.q, given.search_mode),
         order=ReviewOrder.RELEVANCE, limit=given.limit, offset=given.offset,

@@ -1,6 +1,8 @@
 """Items within themes (extract_items.py, group_items.py) with a stubbed model client, against the
 seeded results: which themes get items, which pairs are pending, saving and resuming, and grouping
 item names with its undo, and the worker's item steps."""
+import csv
+import io
 import json
 import re
 from types import SimpleNamespace
@@ -289,9 +291,31 @@ async def test_a_theme_s_items_are_counted_with_the_theme_itself_apart(call, db,
     assert len(reviews) == 10
     assert all({"name": "bartender", "sentiment": "positive", "theme_itself": False, "id": ids["bartender"]} in review["items"]
                for review in reviews)
+    # The sentiment about an item, as a theme's page filters once an item is chosen.
+    negative = (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/reviews",
+                           params={"item": [ids["waiter"]], "item_sentiment": "negative", "limit": 50})).json()
+    assert len(negative) == 10
+    assert all({"name": "waiter", "sentiment": "negative", "theme_itself": False, "id": ids["waiter"]} in review["items"]
+               for review in negative)
+    assert (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/reviews",
+                       params={"item_sentiment": "negative"})).status_code == 422
     # An item of another theme, or no item, is a 404.
     assert (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.price.id}/items/{ids['bartender']}/trend")).status_code == 404
     assert (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/items/0/trend")).status_code == 404
+
+
+async def test_the_reviews_export_filters_by_item_as_the_theme_s_page_does(call, db, seeded):
+    ids = await items_ready(db, seeded)
+    path = f"/entities/{seeded.entity_id}/exports/reviews.csv"
+    response = await call("GET", path, params={"theme_id": seeded.service.id, "item": [ids["waiter"]], "item_sentiment": "negative"})
+    assert response.status_code == 200, response.text
+    rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8")[1:])))
+    listed = (await call("GET", f"/entities/{seeded.entity_id}/themes/{seeded.service.id}/reviews",
+                         params={"item": [ids["waiter"]], "item_sentiment": "negative", "limit": 50})).json()
+    assert sorted(int(row["review_id"]) for row in rows) == sorted(review["id"] for review in listed)
+    assert "-waiter-negative-" in response.headers["content-disposition"]
+    # An item needs its theme.
+    assert (await call("GET", path, params={"item": [ids["waiter"]]})).status_code == 422
 
 
 async def test_items_follow_a_grouping_merge(call, db, seeded):

@@ -3271,3 +3271,41 @@ Tested with the scripted client (the tool's line, then "Writing the answer" once
 answer"), and in the browser: for "Is the wait for a table getting better or worse over the
 years?" the window showed the two tools' lines, then "Writing the answer…" from 5.3 to 12.0 seconds,
 "Checking the answer…" to 18.0, "Correcting the answer…" to 21.2, then the answer.
+
+### Items on a theme's page (2026-12-06)
+
+Items were in the API and the chat but on no page. Designed as a mockup first, with the user, then
+built: an **Items** card on a theme's page, beside Sentiment and the trend in the Desktop layout
+(it wraps under them when the window is too narrow for both; the Mobile layout stacks it after
+Sentiment). Decisions from the mockup:
+
+- **Ranked in two columns that read down the first, then the second**, top 10 with "Show all" (the
+  list then scrolls inside the card). The orders are the chat's `theme_items` orders (most named;
+  most positive, negative or mixed; highest share negative, only for items 10 or more reviews name),
+  so the page and the chat rank alike.
+- **Each row gives one figure, count first, with what it is out of**: "137 (20%)" (share of the
+  theme's reviews), "115 of 137", "27% (3 of 11)". The user found a bare count beside a bare
+  percentage hard to tell apart; a caption above the list says what the figure counts.
+- **The names grouping marked as the theme itself** are on one line under the list, not ranked, with
+  their review count: the mark can be wrong for a theme with two subjects, so it is shown.
+- **Choosing an item drives the page**: the trend becomes the item's (`items/{id}/trend`, with "% of
+  the theme's reviews" as its share), the reviews are those naming it, each review's label is its
+  sentiment about the item, and each review lists its items with a dot for its sentiment. The
+  sentiment chips then count and filter the sentiment about the item, so the chips, the trend's bars
+  and the list agree; this needed `item_sentiment` on a theme's reviews and `item`/`item_sentiment`
+  on the reviews export, so the file matches the list.
+- **The trend grows to its card's height** (`TrendChart`'s `fill`) when the card beside it is taller,
+  so there is no gap between the bars and the legend.
+- **Counts follow the rating filter and the search, not the periods chosen on the trend**, as the
+  trend itself does: choosing bars narrows the reviews, and an item chosen can't vanish from the
+  list because of a period.
+
+Left out for now: "Open in All reviews" while an item is chosen (that page has no item filter, so the
+link would drop it), and the chat knowing the item chosen (`ChatPage` has no item yet: the chat sees
+the theme's page without it, and a sentiment chip chosen about an item is not passed as the theme's).
+Tested: the item and export filters in `test_items.py`, the ranking and figures in `items.test.ts`,
+and in the browser on Cochon's Desserts at 1,600 and 1,366 px (the top 10 down two columns,
+pineapple upside-down cake 137 (20%); choosing it gave 137 reviews, 10 of them negative about it,
+matching its counts), and by a Playwright test in `e2e/theme.spec.ts` (choosing the most named item lists as many
+reviews as its count, each listing the item; the trend becomes the item's). The whole end-to-end suite
+passes on desktop and mobile, signed in as a new test account (gist-e2e-test@example.com).

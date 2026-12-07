@@ -96,6 +96,49 @@ export interface ThemeReview {
   rating: number | null;
   review_date: string | null;
   sentiment: Sentiment | null;
+  /** The items the review names under the theme, with its sentiment about each (theme page only). */
+  items?: ReviewItem[];
+}
+
+/** An item a review names under a theme. */
+export interface ReviewItem {
+  id: number;
+  name: string;
+  sentiment: Sentiment;
+  /** The name only names the theme itself ("dessert menu" under Desserts). */
+  theme_itself: boolean;
+}
+
+/** An item within a theme: a thing or part of the topic its reviews name ("lemon tart", "check-in"). */
+export interface ItemSummary {
+  id: number;
+  name: string;
+  /** Reviews that name the item (any of its names), each once. */
+  review_count: number;
+  /** review_count as a fraction of the theme's reviews (theme_reviews). */
+  share: number;
+  /** Those reviews by their sentiment about the item. */
+  sentiment: SentimentCounts;
+}
+
+export interface ThemeItems {
+  theme_id: number;
+  /** The theme's reviews under the filters: the denominator for shares. */
+  theme_reviews: number;
+  /** Of those, the reviews whose items have been read; fewer while extraction catches up. */
+  extracted_reviews: number;
+  reviews_with_items: number;
+  /** Most reviews first; the theme itself is not among them. */
+  items: ItemSummary[];
+  /** Names that only name the theme itself, counted apart rather than ranked. */
+  theme_itself: ItemSummary | null;
+  theme_itself_names: { name: string; review_count: number }[];
+}
+
+/** An item's reviews per period by sentiment; period_reviews is the theme's reviews in the period. */
+export interface ItemTrend extends ThemeTrend {
+  item_id: number;
+  name: string;
 }
 
 export interface TrendPoint {

@@ -39,3 +39,35 @@ test("a theme's page filters its reviews by sentiment and period, and opens them
   await page.getByRole("button", { name: "Clear all" }).click();
   await expect.poll(() => numberIn(exportButton)).toBe(all);
 });
+
+test("a theme's items rank its reviews' topics, and choosing one shows its trend and its reviews", async ({ page }) => {
+  await sampleEntityPath(page);
+  await page.locator("tbody tr").first().locator("a").click();
+  const items = page.getByRole("region", { name: "Items" });
+  await expect(items).toBeVisible();
+  const exportButton = page.getByRole("button", { name: /^Export [\d,]+ reviews?$/ });
+  await expect(exportButton).toBeVisible();
+  const all = await numberIn(exportButton);
+
+  // The most named item, its count first ("137 (20%)").
+  const first = items.getByRole("button").first();
+  const [, name, figure] = (await first.innerText()).split("\n");
+  const named = Number(figure.split(" ")[0].replace(/,/g, ""));
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+
+  // The reviews are those naming it, as many as the item's count, and each lists it.
+  await expect(page.getByRole("button", { name: /^Remove filter: Names / })).toBeVisible();
+  await expect.poll(() => numberIn(exportButton)).toBe(named);
+  expect(named).toBeLessThan(all);
+  const listed = page.locator("article ul[aria-label='Items']");
+  await expect(listed.first()).toBeVisible();
+  for (const text of await listed.allInnerTexts()) expect(text.toLowerCase()).toContain(name.toLowerCase());
+  // The trend is the item's.
+  await expect(page.getByRole("button", { name: /^20\d\d: \d+ reviews name / }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open in All reviews" })).toHaveCount(0);
+
+  // Removing the chip brings every review back.
+  await page.getByRole("button", { name: /^Remove filter: Names / }).click();
+  await expect.poll(() => numberIn(exportButton)).toBe(all);
+});

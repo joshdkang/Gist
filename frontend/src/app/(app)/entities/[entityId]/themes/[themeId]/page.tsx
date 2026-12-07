@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 
 import { ExportButton, smallButtonClass } from "@/components/ExportButton";
 import { capitalize, FilterChip } from "@/components/FilterBar";
+import { ItemsCard } from "@/components/ItemsCard";
 import { RatingsCard } from "@/components/RatingsCard";
 import { Highlighted, SearchBox, searchTerms } from "@/components/SearchBox";
 import { SentimentBar, SentimentBreakdown } from "@/components/SentimentBar";
@@ -29,10 +30,13 @@ import {
 import { appendThemeChoices } from "@/lib/reviewFilters";
 import { appendRatingFilter, describeRatingFilter, readRatingFilter } from "@/lib/ratingFilter";
 import type {
+  ItemSummary,
+  ItemTrend,
   RatingFilter,
   RatingSummary,
   Sentiment,
   SentimentCounts,
+  ReviewItem,
   ThemeReview,
   ThemeSummary,
   ThemeTrend,
@@ -51,10 +55,35 @@ const MODE_HINTS: Record<TrendMode, string> = {
   share: "The share of each period's reviews that raise the theme, so a busy period doesn't look like a surge.",
   mix: "How the theme's reviews in each period felt, each bar adding up to 100%.",
 };
+// With an item chosen, the trend is the item's, and a share is of the theme's reviews.
+const ITEM_MODES: { key: TrendMode; label: string }[] = [
+  { key: "count", label: "Reviews" },
+  { key: "share", label: "% of the theme's reviews" },
+  { key: "mix", label: "Sentiment mix" },
+];
+const ITEM_MODE_HINTS: Record<TrendMode, string> = {
+  count: "The reviews naming the item in each period, by their sentiment about it.",
+  share: "The share of each period's reviews of this theme that name the item.",
+  mix: "How the reviews naming the item felt about it in each period, each bar adding up to 100%.",
+};
 
-function ReviewCard({ review, row = false, terms = [] }: { review: ThemeReview; row?: boolean; terms?: string[] }) {
+function ReviewCard({
+  review,
+  row = false,
+  terms = [],
+  itemId = null,
+}: {
+  review: ThemeReview;
+  row?: boolean;
+  terms?: string[];
+  /** The item chosen on the page, marked among the review's items. */
+  itemId?: number | null;
+}) {
   const [expanded, setExpanded] = useState(false);
-  const style = review.sentiment ? sentimentStyle(review.sentiment) : null;
+  // With an item chosen, the label is the review's sentiment about it, which the chips filter on.
+  const aboutItem = itemId === null ? undefined : review.items?.find((item) => item.id === itemId);
+  const sentiment = aboutItem ? aboutItem.sentiment : review.sentiment;
+  const style = sentiment ? sentimentStyle(sentiment) : null;
   const long = review.text.length > 600;
   return (
     <article
@@ -65,6 +94,7 @@ function ReviewCard({ review, row = false, terms = [] }: { review: ThemeReview; 
           <span className={`flex items-center gap-1.5 font-semibold ${style.text}`}>
             <span className={`size-2.5 rounded-full ${style.bar}`} aria-hidden="true" />
             {style.label}
+            {aboutItem && <span className="font-normal text-muted">about {aboutItem.name}</span>}
           </span>
         )}
         {review.rating !== null && <span>Rating {Number(review.rating)}</span>}
@@ -83,7 +113,36 @@ function ReviewCard({ review, row = false, terms = [] }: { review: ThemeReview; 
           {expanded ? "Show less" : "Show more"}
         </button>
       )}
+      <ReviewItems items={review.items ?? []} itemId={itemId} />
     </article>
+  );
+}
+
+/** The items a review names under the theme, each with a dot for its sentiment about it. */
+function ReviewItems({ items, itemId }: { items: ReviewItem[]; itemId: number | null }) {
+  // A name that only names the theme itself ("dessert menu" under Desserts) says nothing more.
+  const named = items.filter((item) => !item.theme_itself);
+  if (named.length === 0) return null;
+  return (
+    <ul aria-label="Items" className="flex flex-wrap items-center gap-1.5 text-[13px]">
+      <li className="text-muted">Items:</li>
+      {named.map((item) => {
+        const style = sentimentStyle(item.sentiment);
+        return (
+          <li
+            key={item.id}
+            title={`${style.label} about ${item.name}`}
+            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${
+              item.id === itemId ? "border-primary font-semibold" : "border-line"
+            }`}
+          >
+            <span className={`size-2 rounded-full ${style.bar}`} aria-hidden="true" />
+            {item.name}
+            <span className="sr-only">({item.sentiment})</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -97,6 +156,8 @@ interface PeriodFilter {
 function Reviews({
   entityId,
   theme,
+  item,
+  onClearItem,
   periods,
   onClearPeriods,
   ratingFilter,
@@ -108,6 +169,9 @@ function Reviews({
 }: {
   entityId: string;
   theme: ThemeSummary;
+  /** The item chosen in the Items card: only reviews naming it, and the sentiment chips are about it. */
+  item: ItemSummary | null;
+  onClearItem: () => void;
   periods: PeriodFilter | null;
   onClearPeriods: () => void;
   ratingFilter: RatingFilter | null;
@@ -124,27 +188,30 @@ function Reviews({
   const [order, setOrder] = useState<"relevance" | "newest">("relevance");
   useChatPage({
     view: "theme",
-    themes: [{ id: theme.id, sentiments: filter === "all" ? [] : [filter] }],
+    // The chat's page has no item yet, so a sentiment chosen about an item isn't passed as the theme's.
+    themes: [{ id: theme.id, sentiments: filter === "all" || item ? [] : [filter] }],
     ...pageFilters(ratingFilter, periods, search),
   });
   const params = appendSearch(appendRatingFilter(new URLSearchParams({ limit: String(PAGE_SIZE) }), ratingFilter), search);
   const terms = searchTerms(search);
-  if (filter !== "all") params.set("sentiment", filter);
+  if (item) params.set("item", String(item.id));
+  if (filter !== "all") params.set(item ? "item_sentiment" : "sentiment", filter);
   params.set("order", order);
   if (periods) {
     params.set("interval", periods.interval);
     for (const start of periods.starts) params.append("period", start);
   }
   const reviews = useInfiniteQuery({
-    queryKey: ["theme-reviews", entityId, theme.id, filter, order, periods?.interval, periods?.starts, ratingFilter, search],
+    queryKey: ["theme-reviews", entityId, theme.id, item?.id, filter, order, periods?.interval, periods?.starts, ratingFilter, search],
     queryFn: ({ pageParam }) =>
       api<ThemeReview[]>(`/entities/${entityId}/themes/${theme.id}/reviews?${params}&offset=${pageParam}`),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.length < PAGE_SIZE ? undefined : pages.length * PAGE_SIZE),
   });
   const shown = reviews.data?.pages.flat() ?? [];
-  // The counts behind the chips: the chosen periods' bars, or the whole theme.
-  const counts = periods?.counts ?? theme.sentiment;
+  // The counts behind the chips: the chosen periods' bars, or the whole theme, or with an item chosen
+  // its reviews by their sentiment about it (the trend is then the item's, so its bars count the same).
+  const counts = periods?.counts ?? item?.sentiment ?? theme.sentiment;
   const total = filter === "all" ? counts.total : counts[filter];
   const filters: { key: Sentiment | "all"; label: string; count: number }[] = [
     { key: "all", label: "All", count: counts.total },
@@ -159,6 +226,7 @@ function Reviews({
     ? [...periods.starts].sort().map((start) => periodName(start, periods.interval))
     : [];
   const orderLabel = order === "relevance" ? "by relevance" : "newest first";
+  const naming = item ? ` naming ${item.name}` : "";
   const orderSelect = (
     <select
       value={order}
@@ -172,7 +240,13 @@ function Reviews({
     </select>
   );
   const chips = (
-    <div role="group" aria-label="Filter by sentiment" className="flex flex-wrap gap-1.5">
+    <div
+      role="group"
+      aria-label="Filter by sentiment"
+      title={item ? `The reviews' sentiment about ${item.name}` : undefined}
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      {item && <span className="text-sm text-muted">About {item.name}:</span>}
       {filters.map((option) => (
         <button
           key={option.key}
@@ -195,7 +269,8 @@ function Reviews({
     new Map([[theme.id, filter === "all" ? [] : [filter]]]),
     "any",
   );
-  const allReviewsLink = (
+  // All reviews has no item filter, so with an item chosen the link would lose it: it is left out.
+  const allReviewsLink = !item && (
     <Link
       href={`/entities/${entityId}/reviews?${allReviewsParams}`}
       className={smallButtonClass}
@@ -213,7 +288,7 @@ function Reviews({
   const footer = shown.length > 0 && (
     <div className={`flex flex-wrap items-center justify-between gap-3 ${desktop ? "px-5 py-3.5" : ""}`}>
       <span className="text-sm text-muted">
-        Showing {formatNumber(shown.length)} of {formatNumber(total)}, {orderLabel}
+        Showing {formatNumber(shown.length)} of {formatNumber(total)}{naming}, {orderLabel}
       </span>
       {reviews.hasNextPage && (
         <button
@@ -229,7 +304,7 @@ function Reviews({
   );
 
   if (desktop) {
-    const anyFilter = Boolean(periods || ratingFilter || search || filter !== "all");
+    const anyFilter = Boolean(item || periods || ratingFilter || search || filter !== "all");
     const what = filter === "all" ? "reviews" : `${filter} reviews`;
     return (
       <section className={`${card} min-w-0`}>
@@ -244,7 +319,8 @@ function Reviews({
             <div>
               <h2 className="text-lg font-semibold">Reviews</h2>
               <p className="text-sm text-muted">
-                {formatNumber(total)} {total === 1 ? what.replace(/s$/, "") : what}, {orderLabel}
+                {formatNumber(total)} {total === 1 ? what.replace(/s$/, "") : what}
+                {naming}, {orderLabel}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -256,7 +332,8 @@ function Reviews({
           <div className="flex flex-wrap items-center gap-2">
             {chips}
             {orderSelect}
-            {(periods || ratingFilter || search) && <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />}
+            {(item || periods || ratingFilter || search) && <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />}
+            {item && <FilterChip label={`Names ${item.name}`} onRemove={onClearItem} />}
             {periods && (
               <FilterChip
                 label={capitalize(describePeriodsFilter({ interval: periods.interval, starts: periods.starts }))}
@@ -270,6 +347,7 @@ function Reviews({
                 type="button"
                 onClick={() => {
                   setFilter("all");
+                  onClearItem();
                   onClearPeriods();
                   onClearUrlFilters();
                 }}
@@ -284,7 +362,7 @@ function Reviews({
         {reviews.isPending && <div className="px-5"><Loading label="Loading reviews…" /></div>}
         {reviews.isSuccess && shown.length === 0 && <p className="px-5 py-4 text-muted">No reviews match these filters.</p>}
         {shown.map((review) => (
-          <ReviewCard key={review.id} review={review} row terms={terms} />
+          <ReviewCard key={review.id} review={review} row terms={terms} itemId={item?.id ?? null} />
         ))}
         {footer}
       </section>
@@ -305,6 +383,14 @@ function Reviews({
         </div>
       </div>
       <SearchBox value={search} onSearch={onSearch} placeholder="Search these reviews" className="w-full sm:max-w-sm" />
+      {item && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle px-3 py-2 text-sm">
+          <span>Naming {item.name}</span>
+          <button type="button" onClick={onClearItem} className="text-link hover:underline">
+            Show every item
+          </button>
+        </div>
+      )}
       {periods && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle px-3 py-2 text-sm">
           <span>
@@ -319,7 +405,7 @@ function Reviews({
       {reviews.isPending && <Loading label="Loading reviews…" />}
       {reviews.isSuccess && shown.length === 0 && <p className="text-muted">No reviews match these filters.</p>}
       {shown.map((review) => (
-        <ReviewCard key={review.id} review={review} terms={terms} />
+        <ReviewCard key={review.id} review={review} terms={terms} itemId={item?.id ?? null} />
       ))}
       {footer}
     </section>
@@ -332,7 +418,10 @@ function Trend({
   onIntervalChange,
   selected,
   onToggle,
+  item,
+  onClearItem,
   desktop,
+  fill = false,
 }: {
   desktop: boolean;
   trend: ReturnType<typeof useTrend>;
@@ -340,42 +429,74 @@ function Trend({
   onIntervalChange: (interval: TrendInterval) => void;
   selected: string[];
   onToggle: (periodStart: string) => void;
+  /** With an item chosen, the trend is the item's. */
+  item: ItemSummary | null;
+  onClearItem: () => void;
+  /** Grow to the height of the row it is in (desktop, beside the Items card). */
+  fill?: boolean;
 }) {
   const [mode, setMode] = useState<TrendMode>("count");
+  const hints = item ? ITEM_MODE_HINTS : MODE_HINTS;
   return (
-    <section className={`${card} flex flex-col gap-4 px-5 py-4`}>
+    <section className={`${card} flex flex-col gap-4 px-5 py-4 ${fill ? "flex-1" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className={desktop ? "min-w-[260px] flex-1" : "max-w-md"}>
-          <h2 className={desktop ? "text-lg font-semibold" : "font-semibold"}>Reviews over time</h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className={desktop ? "text-lg font-semibold" : "font-semibold"}>Reviews over time</h2>
+            {item && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary py-0.5 pr-1 pl-3 text-[13px] text-on-primary">
+                {item.name}
+                <button
+                  type="button"
+                  aria-label={`Show the whole theme, not only ${item.name}`}
+                  onClick={onClearItem}
+                  className="flex size-6 items-center justify-center rounded-full hover:bg-white/20"
+                >
+                  ×
+                </button>
+              </span>
+            )}
+          </div>
           <p className={desktop ? "text-sm text-muted" : "text-[13px] text-muted"}>
-            {MODE_HINTS[mode]} Select bars to list their reviews{desktop ? " below" : ""}.
+            {hints[mode]} Select bars to list their reviews{desktop ? " below" : ""}.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Toggle label="Show" options={MODES} value={mode} onChange={setMode} />
+          <Toggle label="Show" options={item ? ITEM_MODES : MODES} value={mode} onChange={setMode} />
           <Toggle label="Interval" options={INTERVALS} value={interval} onChange={onIntervalChange} />
         </div>
       </div>
       <ErrorNote error={trend.error} />
       {trend.isPending && <Loading label="Loading trend…" />}
       {trend.data && (
-        <TrendChart trend={trend.data} interval={interval} mode={mode} selected={selected} onToggle={onToggle} />
+        <TrendChart
+          trend={trend.data}
+          interval={interval}
+          mode={mode}
+          selected={selected}
+          onToggle={onToggle}
+          itemName={item?.name}
+          fill={fill}
+        />
       )}
     </section>
   );
 }
 
+/** The theme's trend, or with an item chosen the item's (its reviews by their sentiment about it). */
 function useTrend(
   entityId: string,
   themeId: number | undefined,
   interval: TrendInterval,
   ratingFilter: RatingFilter | null,
   search: Search | null,
+  itemId: number | null,
 ) {
   const params = appendSearch(appendRatingFilter(new URLSearchParams({ interval }), ratingFilter), search);
+  const path = itemId === null ? "trend" : `items/${itemId}/trend`;
   return useQuery({
-    queryKey: ["trend", entityId, themeId, interval, ratingFilter, search],
-    queryFn: () => api<ThemeTrend>(`/entities/${entityId}/themes/${themeId}/trend?${params}`),
+    queryKey: ["trend", entityId, themeId, itemId, interval, ratingFilter, search],
+    queryFn: () => api<ThemeTrend | ItemTrend>(`/entities/${entityId}/themes/${themeId}/${path}?${params}`),
     placeholderData: (previous) => previous,
     enabled: themeId !== undefined,
   });
@@ -415,8 +536,10 @@ export default function ThemePage() {
     return INTERVALS.find((option) => option.key === asked)?.key ?? "year";
   });
   const [selectedPeriods, setSelectedPeriods] = useState<string[]>(() => searchParams.getAll("period"));
-  const trend = useTrend(entityId, theme?.id, interval, ratingFilter, search);
-  // The trend shown may be the previous interval's while the new one loads; only filter on a match.
+  // The item chosen in the Items card: the trend becomes the item's and the reviews those naming it.
+  const [item, setItem] = useState<ItemSummary | null>(null);
+  const trend = useTrend(entityId, theme?.id, interval, ratingFilter, search, item?.id ?? null);
+  // The trend shown may be the previous interval's (or item's) while the new one loads; only filter on a match.
   const trendMatches = trend.data?.interval === interval && !trend.isPlaceholderData;
   // A period with no reviews (a comparison with an empty period) has no bar, so it isn't a choice.
   const chosen = trend.data
@@ -519,8 +642,12 @@ export default function ThemePage() {
 
   const reviewsList = (
     <Reviews
+      // A sentiment chosen means the theme's, or the item's once one is chosen: a new item starts over.
+      key={item?.id ?? "theme"}
       entityId={entityId}
       theme={theme}
+      item={item}
+      onClearItem={() => setItem(null)}
       periods={periods}
       onClearPeriods={() => setSelectedPeriods([])}
       ratingFilter={ratingFilter}
@@ -529,6 +656,38 @@ export default function ThemePage() {
       onSearch={changeSearch}
       onClearUrlFilters={clearUrlFilters}
       desktop={desktop}
+    />
+  );
+
+  const sentimentCard = (
+    <section className={`${card} flex flex-col gap-3 px-5 py-4`}>
+      <h2 className="font-semibold">Sentiment</h2>
+      <SentimentBar counts={theme.sentiment} height="h-3.5" />
+      <SentimentBreakdown counts={theme.sentiment} />
+    </section>
+  );
+  const itemsCard = (
+    <ItemsCard
+      entityId={entityId}
+      themeId={theme.id}
+      ratingFilter={ratingFilter}
+      search={search}
+      selected={item?.id ?? null}
+      onSelect={setItem}
+      className={desktop ? "min-w-0 flex-[1_1_420px]" : ""}
+    />
+  );
+  const trendCard = (fill: boolean) => (
+    <Trend
+      desktop={desktop}
+      trend={trend}
+      interval={interval}
+      onIntervalChange={changeInterval}
+      selected={selectedPeriods}
+      onToggle={togglePeriod}
+      item={item}
+      onClearItem={() => setItem(null)}
+      fill={fill}
     />
   );
 
@@ -560,19 +719,23 @@ export default function ThemePage() {
         {/* Mobile: ratings, sentiment, trend, reviews, stacked. Desktop: sentiment and the trend across
             the page, then the ratings in a column that stays in view beside the reviews. */}
         {!desktop && ratingsCard}
-        <section className={`${card} flex flex-col gap-3 px-5 py-4`}>
-          <h2 className="font-semibold">Sentiment</h2>
-          <SentimentBar counts={theme.sentiment} height="h-3.5" />
-          <SentimentBreakdown counts={theme.sentiment} />
-        </section>
-        <Trend
-          desktop={desktop}
-          trend={trend}
-          interval={interval}
-          onIntervalChange={changeInterval}
-          selected={selectedPeriods}
-          onToggle={togglePeriod}
-        />
+        {desktop ? (
+          // Sentiment and the trend beside the Items card; the trend's bars grow to the row's height.
+          // Without items (none read yet), the two take the whole width.
+          <div className="flex flex-wrap items-stretch gap-6">
+            <div className="flex min-w-0 flex-[1.6_1_460px] flex-col gap-6">
+              {sentimentCard}
+              {trendCard(true)}
+            </div>
+            {itemsCard}
+          </div>
+        ) : (
+          <>
+            {sentimentCard}
+            {itemsCard}
+            {trendCard(false)}
+          </>
+        )}
         {desktop && ratingsCard ? (
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
             <div className="lg:sticky lg:top-4">{ratingsCard}</div>

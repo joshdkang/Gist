@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from access import get_readable_entity
 from database import get_db
-from models import Entity, Review, ReviewItem, Sentiment, Theme, ThemeItem, ThemeKind
+from models import Entity, Review, Sentiment, Theme, ThemeItem, ThemeKind
 from rating_stats import parse_scale, rating_condition, rating_summary, theme_rating_moments
 from embeddings import Embedder, get_embedder
 from representative import theme_vector, typical_page
@@ -147,6 +147,28 @@ async def get_item(db: AsyncSession, theme: Theme, item_id: int) -> ThemeItem:
     if (item_theme.merged_into_id or item_theme.id) != theme.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found.")
     return item
+
+
+ITEM_DESCRIPTION = "Only reviews that name one of these items (ids from the theme's items)"
+ITEM_SENTIMENT_DESCRIPTION = "With `item`: only reviews whose sentiment about one of those items is this"
+
+
+async def item_filter(
+    db: AsyncSession, theme: Theme, item: list[int], item_sentiment: Sentiment | None
+) -> tuple[ColumnElement[bool] | None, list[str]]:
+    """The condition keeping the reviews that name any of these items (a merged name stands for its
+    item), with `item_sentiment` only those whose combined sentiment about one of them is that, and
+    the items' names. `item_sentiment` without an item is a 422."""
+    if not item:
+        if item_sentiment is not None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "item_sentiment needs an item.")
+        return None, []
+    items = [await get_item(db, theme, item_id) for item_id in item]
+    per_review, combined = per_review_item_sentiment(theme.id)
+    naming = select(per_review.c.review_id).where(per_review.c.item_id.in_([found.id for found in items]))
+    if item_sentiment is not None:
+        naming = naming.where(combined == item_sentiment.value)
+    return Review.id.in_(naming), [found.name for found in items]
 
 
 def item_summary(item_id: int, name: str, counts: Counter, theme_reviews: int) -> ItemSummary:
@@ -561,7 +583,8 @@ async def read_item_trend(
 async def list_theme_reviews(
     theme_id: int,
     sentiment: Sentiment | None = None,
-    item: list[int] = Query([], description="Only reviews that name one of these items (ids from the theme's items)"),
+    item: list[int] = Query([], description=ITEM_DESCRIPTION),
+    item_sentiment: Sentiment | None = Query(None, description=ITEM_SENTIMENT_DESCRIPTION),
     period: list[datetime] = Query([], description=PERIOD_DESCRIPTION),
     interval: TrendInterval | None = Query(None, description=INTERVAL_DESCRIPTION),
     rating: list[str] = Query([], description=RATING_DESCRIPTION),
@@ -588,17 +611,12 @@ async def list_theme_reviews(
 
     `item` keeps the reviews that name any of those items (a merged name stands for its item), and
     each review lists the items it names under the theme with its sentiment about each; `sentiment`
-    is still the review's sentiment for the theme."""
+    is still the review's sentiment for the theme, and `item_sentiment` the sentiment about the item
+    (what a theme's page filters on once an item is chosen)."""
     match = both(rating_filter(rating_scale, rating), period_filter(period, interval), await review_search(db, entity.id, q, search_mode, embedder))
     theme = await get_theme(db, entity, theme_id)
-    if item:
-        roots = [(await get_item(db, theme, item_id)).id for item_id in item]
-        naming = (
-            select(ReviewItem.review_id)
-            .join(ThemeItem, ThemeItem.id == ReviewItem.item_id)
-            .where(func.coalesce(ThemeItem.merged_into_id, ThemeItem.id).in_(roots))
-        )
-        match = both(match, Review.id.in_(naming))
+    naming, _ = await item_filter(db, theme, item, item_sentiment)
+    match = both(match, naming)
     per_review, combined = per_review_theme_sentiment(entity.id, theme.id)
     query = select(Review, combined).join(per_review, per_review.c.review_id == Review.id)
     if sentiment is not None:

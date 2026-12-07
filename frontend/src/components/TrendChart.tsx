@@ -3,6 +3,8 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { formatNumber } from "@/lib/format";
 import type { SentimentCounts, ThemeTrend, TrendInterval, TrendPoint } from "@/lib/types";
 
+// The bars' row, and the tallest bar inside it (the row's top padding apart).
+const ROW_HEIGHT = 200;
 const CHART_HEIGHT = 188;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // Months and quarters keep a readable width; a long history scrolls sideways instead of shrinking.
@@ -138,17 +140,21 @@ export function isSmallSample(point: TrendPoint, mode: TrendMode): boolean {
   return false;
 }
 
-function describe(point: TrendPoint, interval: TrendInterval, mode: TrendMode): string {
+function describe(point: TrendPoint, interval: TrendInterval, mode: TrendMode, itemName?: string): string {
   const { positive, negative, mixed, neutral, total } = point.sentiment;
   const name = periodName(point.period_start, interval);
   if (mode === "count") {
-    return `${name}: ${total} reviews (${positive} positive, ${mixed} mixed, ${neutral} neutral, ${negative} negative)`;
+    const what = itemName ? `${total} reviews name ${itemName}` : `${total} reviews`;
+    return `${name}: ${what} (${positive} positive, ${mixed} mixed, ${neutral} neutral, ${negative} negative)`;
   }
   const caution = isSmallSample(point, mode) ? " Too few reviews to read much into." : "";
   if (mode === "share") {
-    return `${name}: ${total} of ${point.period_reviews} reviews (${percent(total / point.period_reviews)}) raise this theme.${caution}`;
+    const share = percent(total / point.period_reviews);
+    return itemName
+      ? `${name}: ${total} of the theme's ${point.period_reviews} reviews (${share}) name ${itemName}.${caution}`
+      : `${name}: ${total} of ${point.period_reviews} reviews (${share}) raise this theme.${caution}`;
   }
-  if (total === 0) return `${name}: no reviews raise this theme.`;
+  if (total === 0) return itemName ? `${name}: no reviews name ${itemName}.` : `${name}: no reviews raise this theme.`;
   const part = (value: number) => percent(value / total);
   return `${name}: of ${total} reviews, ${part(positive)} positive, ${part(mixed)} mixed, ${part(neutral)} neutral, ${part(negative)} negative.${caution}`;
 }
@@ -157,6 +163,10 @@ function describe(point: TrendPoint, interval: TrendInterval, mode: TrendMode): 
  * The theme's reviews per period, stacked by sentiment, as counts or shares (see TrendMode). Every
  * period in which the entity has reviews has a slot. Each bar is a toggle: the chosen periods (their
  * period_start) filter the reviews listed below.
+ *
+ * With `itemName`, the trend is an item's: its reviews per period by their sentiment about it, and
+ * a share is of the theme's reviews in the period. With `fill`, the bars grow to the height the
+ * chart is given (at least the usual 200px), so a card stretched beside a taller one has no gap.
  */
 export function TrendChart({
   trend,
@@ -164,15 +174,36 @@ export function TrendChart({
   mode,
   selected,
   onToggle,
+  itemName,
+  fill = false,
 }: {
   trend: ThemeTrend;
   interval: TrendInterval;
   mode: TrendMode;
   selected: string[];
   onToggle: (periodStart: string) => void;
+  itemName?: string;
+  fill?: boolean;
 }) {
-  if (!trend.points.some((point) => point.sentiment.total > 0)) {
-    return <p className="text-muted">None of this theme&apos;s reviews has a date.</p>;
+  const dated = trend.points.some((point) => point.sentiment.total > 0);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
+  useEffect(() => {
+    // With `fill`, the row's height is only known once drawn, and changes with the card beside it.
+    const row = rowRef.current;
+    if (!fill || !row) return;
+    const observer = new ResizeObserver(() => setRowHeight(row.clientHeight));
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [fill, dated]);
+  const plotHeight = (fill ? rowHeight : ROW_HEIGHT) - (ROW_HEIGHT - CHART_HEIGHT);
+
+  if (!dated) {
+    return (
+      <p className="text-muted">
+        {itemName ? `None of the reviews naming ${itemName} has a date.` : "None of this theme's reviews has a date."}
+      </p>
+    );
   }
   const value = (point: TrendPoint, key: keyof SentimentCounts) => {
     const whole = denominator(point, mode);
@@ -188,31 +219,39 @@ export function TrendChart({
     const amount = value(point, key);
     if (!amount) return 0;
     const fit = Math.min(1, max / value(point, "total"));
-    return Math.max(1, Math.round((amount * fit * CHART_HEIGHT) / max));
+    return Math.max(1, Math.round((amount * fit * plotHeight) / max));
   };
   const axisTop = mode === "count" ? formatNumber(max) : percent(max);
   const hatched = trend.points.some((point) => isSmallSample(point, mode));
 
-  const bars = trend.points.map((point) => ({ key: point.period_start, point, tip: describe(point, interval, mode) }));
+  const bars = trend.points.map((point) => ({ key: point.period_start, point, tip: describe(point, interval, mode, itemName) }));
   // Wide enough to fill a page-wide card on desktop, capped so a short history doesn't turn into blocks.
   const barStyle = { flex: `1 0 ${MIN_BAR_WIDTH[interval]}`, maxWidth: "96px" };
-  const what = { count: "Reviews", share: "Share of reviews", mix: "Sentiment mix of reviews" }[mode];
+  const what = itemName
+    ? { count: `Reviews naming ${itemName}`, share: `Share of the theme's reviews naming ${itemName}`, mix: `Sentiment about ${itemName}` }[mode]
+    : { count: "Reviews", share: "Share of reviews", mix: "Sentiment mix of reviews" }[mode];
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={`flex flex-col gap-2 ${fill ? "flex-1" : ""}`}>
       <div
         role="group"
         aria-label={`${what} per ${interval}, from ${periodName(trend.points[0].period_start, interval)} to ${periodName(trend.points.at(-1)!.period_start, interval)}, up to ${axisTop}. Select bars to list their reviews.`}
-        className="flex gap-2.5"
+        className={`flex gap-2.5 ${fill ? "flex-1" : ""}`}
       >
-        <div className="flex h-[200px] min-w-8 flex-col justify-between text-right text-xs text-muted">
+        <div
+          className="flex min-w-8 flex-col justify-between self-start text-right text-xs text-muted"
+          style={{ height: fill ? rowHeight : ROW_HEIGHT }}
+        >
           <span>{axisTop}</span>
           <span>0</span>
         </div>
         {/* Right-to-left scrolling opens a long history at its latest period; the content stays left-to-right. */}
         <div className="min-w-0 flex-1 overflow-x-auto" style={{ direction: "rtl" }}>
-          <div style={{ direction: "ltr", width: "max-content", minWidth: "100%" }}>
-            <div className="flex h-[200px] items-end gap-[3px] border-b border-line-strong pt-2">
+          <div className={fill ? "flex h-full flex-col" : ""} style={{ direction: "ltr", width: "max-content", minWidth: "100%" }}>
+            <div
+              ref={rowRef}
+              className={`flex items-end gap-[3px] border-b border-line-strong pt-2 ${fill ? "min-h-[200px] flex-1" : "h-[200px]"}`}
+            >
               {bars.map((bar) => {
                 const isSelected = selected.includes(bar.key);
                 const dimmed = selected.length > 0 && !isSelected;
@@ -260,8 +299,8 @@ export function TrendChart({
         <p className="flex items-center gap-2 text-[13px] text-muted">
           <span aria-hidden="true" className="inline-block h-3 w-3 bg-neutral" style={{ backgroundImage: HATCH }} />
           {mode === "share"
-            ? `Striped: under ${MIN_PERIOD_REVIEWS} reviews that ${interval}, too few to read much into.`
-            : `Striped: under ${MIN_THEME_REVIEWS} reviews of this theme that ${interval}, too few to read much into.`}
+            ? `Striped: under ${MIN_PERIOD_REVIEWS} ${itemName ? "of the theme's reviews" : "reviews"} that ${interval}, too few to read much into.`
+            : `Striped: under ${MIN_THEME_REVIEWS} reviews ${itemName ? `naming ${itemName}` : "of this theme"} that ${interval}, too few to read much into.`}
         </p>
       )}
     </div>

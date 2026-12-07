@@ -16,7 +16,7 @@ import unicodedata
 from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +26,8 @@ from database import get_db
 from models import Entity, Review, Sentiment, Theme, ThemeKind
 from routers.themes import (
     INTERVAL_DESCRIPTION,
+    ITEM_DESCRIPTION,
+    ITEM_SENTIMENT_DESCRIPTION,
     PERIOD_DESCRIPTION,
     RATING_DESCRIPTION,
     RATING_SCALE_DESCRIPTION,
@@ -35,6 +37,7 @@ from routers.themes import (
     TrendInterval,
     both,
     get_theme,
+    item_filter,
     list_theme_changes,
     list_theme_ratings,
     list_themes,
@@ -276,6 +279,8 @@ async def export_changes(
 async def export_reviews(
     theme_id: int | None = Query(None, description="Only this theme's reviews; every theme when omitted"),
     sentiment: Sentiment | None = Query(None, description="Only reviews with this sentiment for the theme"),
+    item: list[int] = Query([], description=f"With `theme_id`: {ITEM_DESCRIPTION[0].lower()}{ITEM_DESCRIPTION[1:]}"),
+    item_sentiment: Sentiment | None = Query(None, description=ITEM_SENTIMENT_DESCRIPTION),
     period: list[datetime] = Query([], description=PERIOD_DESCRIPTION),
     interval: TrendInterval | None = Query(None, description=INTERVAL_DESCRIPTION),
     rating: list[str] = Query([], description=RATING_DESCRIPTION),
@@ -293,14 +298,19 @@ async def export_reviews(
     they merged into), with the review's sentiment for that theme, newest first. With `theme_id`,
     only that theme's reviews, filtered as a theme's page filters them; without it, every
     classified review with all its themes, `general` included. `theme` and `match` filter the reviews
-    as the All reviews page does (each review still lists all its themes)."""
+    as the All reviews page does (each review still lists all its themes). `item` and
+    `item_sentiment` keep the reviews naming one of the theme's items, as the theme's page does once
+    an item is chosen; they need `theme_id` (422 without it)."""
+    if (item or item_sentiment) and theme_id is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "item needs theme_id.")
     chosen = await resolve_themes(db, entity, parse_themes(themes))
     by_theme = ReviewFilters(entity.id, chosen, match_mode, None, None, None).theme_condition()
+    theme = await get_theme(db, entity, theme_id) if theme_id is not None else None
+    naming, item_names = await item_filter(db, theme, item, item_sentiment) if theme else (None, [])
     match = both(rating_filter(rating_scale, rating), period_filter(period, interval),
         await review_search(db, entity.id, q, search_mode, embedder), by_theme,
-        Review.id.in_(review) if review else None,
+        Review.id.in_(review) if review else None, naming,
     )
-    theme = await get_theme(db, entity, theme_id) if theme_id is not None else None
 
     per_review, combined = per_review_theme_sentiment(entity.id, theme.id if theme else None)
     query = (
@@ -342,6 +352,8 @@ async def export_reviews(
         "reviews",
         theme.name if theme else "",
         sentiment.value if sentiment else "",
+        *item_names,
+        item_sentiment.value if item_sentiment else "",
         period_suffix(period, interval),
         rating_suffix(rating),
         search_suffix(q),
