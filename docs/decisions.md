@@ -3231,3 +3231,24 @@ longer known name there, and to a sentiment only when the word follows it in its
 names nothing is matched against the whole sentence for an item's own reviews ("Of the Checkout page's
 reviews, 30 of the 40 are negative"). Compared with the old check over the same 1,138 answers: the six
 false flags are gone, the nine other flags (the real one included) remain, and nothing new is flagged.
+
+**Eval after the item count fix (`chat_eval_20261206_160019.json`, $0.88, 14 corrected, median 16
+seconds; `chat_eval_20261206_160719.json`, $0.73, 5 corrected, 13 seconds).** No item count false flag
+fired; the code checks' only findings were two series without their high ("85% of the 2017 reviews …
+still negative" with 2015's 95% left out), rightly corrected. Every correction read against its draft:
+- **17 of the 19 fixed a real fault**, among them: "Cost and waiting get the most complaints" when
+  Waitstaff service has more negative reviews than either; "Four of the 25 established themes rate
+  lower" (eight do, four significantly); "Seven of them are negative about the noise" when one is about
+  chairs; "complained less about the wait in the late 2010s" when 2017 and 2018 were the highest; "The
+  one statistically significant change" when there were two; "Playback reliability, stability and
+  notifications draw most of the complaints" (now each theme's count); "the 8 newest reviews that
+  mention podcasts" from a search with no sort; "the negative sentiment most often falls on these
+  themes" for a count with no sentiment; "the best-rated desserts … are the chocolate ones"; and lists of
+  the most-raised themes or highest shares missing one.
+- **2 harmless:** "The Gist data ends on 2017-05-02" flagged because no source calls itself Gist (the
+  correction wrote "The reviews end", no worse), and "the most divided of the big themes" for Host stand
+  and wait times, which splits three ways while Price and portions splits more evenly between positive
+  and negative (now "Its reviews split three ways"), a fair reading either way.
+- No caveat lost; `changed_unasked` listed only sentences tied to a correction.
+The number corrected varies from run to run (14 and 5) with the drafts: the same questions draw more
+or fewer faults.
