@@ -3354,3 +3354,27 @@ endpoint's) and `chat.spec.ts` (the item and its chip sent with the question).
 - **The other 27 cases** behave as on v21: 11 answers of 31 corrected (5 to 14 in the last four runs),
   and the remaining flags are the known kinds (a count whose citations follow in a list, "mostly"
   where the overview supports it).
+
+### Names from the code review: established themes, and notes apart from errors (2026-12-07)
+
+The backend code review (`docs/code_review_plan.md`) found schema names that no longer said what
+they hold. Migration `d2f8a4c6e913` changes them:
+
+- **The theme kind `discovered` is now `established`.** The kind is a theme's standing, not where
+  it came from: a promoted candidate was never seen by discovery, and a discovery theme that
+  confirmation demotes is a candidate. The docs already called these themes established. The API's
+  `kind` values change with it (`?kind=established`), and the frontend with them. Saved reports
+  from before keep `"discovered"`; nothing reads the kind back from them.
+- **`themes.kind` has no default.** It defaulted to the established kind, the most privileged one
+  (the main list, every classification prompt), so an insert that forgot the kind would have
+  promoted a theme silently. Every insert names its kind; a missing one is now an error.
+- **`themes.discovered_in_run_id` is now `created_in_run_id`.** Most themes are candidates created
+  by classification, and `theme_items` already used the name.
+- **`notes` beside `error`** on `run_steps`, `analysis_runs` and `chat_messages`. A succeeded
+  step's warnings, a succeeded run's notes and a complete answer's remarks (citations removed, a
+  failed check) were kept in `error`, so looking for failures by `error IS NOT NULL` found
+  successes too. The migration moved the existing notes (34 steps, 20 runs). A failed chat
+  answer's `error` keeps the API error's detail with the message shown.
+
+The run banner's step names also lacked the embed, items and group-items steps, which showed as
+"undefined" while running; they're added.

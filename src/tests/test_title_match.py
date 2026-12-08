@@ -48,7 +48,7 @@ async def test_below_the_cutoff_a_new_candidate_is_made_and_kept_for_later_title
 
 async def test_established_themes_and_promoted_groups_are_never_matched(db, seeded, fake_embedder, monkeypatch):
     monkeypatch.setattr(classify_reviews, "TITLE_MATCH_CUTOFF", 0.7)
-    await db.execute(update(Theme).where(Theme.id == seeded.parking.id).values(kind=ThemeKind.DISCOVERED))
+    await db.execute(update(Theme).where(Theme.id == seeded.parking.id).values(kind=ThemeKind.ESTABLISHED))
     await db.commit()
     resolver = await resolver_for(db, seeded, fake_embedder)
     service_staff, valet_stand = await resolve(resolver, "Service staff", "Valet stand")

@@ -1,7 +1,7 @@
 """Classification: tag an entity's reviews with its themes, and a sentiment for each tag.
 
 Every classified review gets at least one review_themes row, so "unprocessed" means "has no rows".
-The model sees the entity's established (discovered) themes, then the emerging candidate themes
+The model sees the entity's established themes, then the emerging candidate themes
 that enough reviews have raised, then the `general` theme. For each review it returns assignments
 that name a listed theme by ID, or give a short title for a specific point no listed theme covers.
 Code turns each new title into a candidate theme (reusing a candidate with the same normalized
@@ -96,7 +96,7 @@ For each review, decide which of the themes below it discusses, and how the revi
 about each one.
 
 Established themes:
-{discovered_list}
+{established_list}
 {candidate_section}
 Rules:
 - Assign a review to every established theme whose topic it reasonably discusses, whatever its
@@ -180,13 +180,13 @@ class TokenUsage:
 @dataclass
 class ThemeSet:
     """The themes the classifier is shown."""
-    discovered: list[Theme]
+    established: list[Theme]
     candidates: list[Theme]  # unmerged candidates raised by enough reviews, most common first
     general: Theme
 
     @property
     def all_themes(self) -> list[Theme]:
-        return [*self.discovered, *self.candidates, self.general]
+        return [*self.established, *self.candidates, self.general]
 
 
 @dataclass(frozen=True)
@@ -262,7 +262,7 @@ async def load_theme_set(
     themes = (
         await db.scalars(select(Theme).where(Theme.entity_id == entity_id).order_by(Theme.id))
     ).all()
-    discovered = [t for t in themes if t.kind == ThemeKind.DISCOVERED and t.merged_into_id is None]
+    established = [t for t in themes if t.kind == ThemeKind.ESTABLISHED and t.merged_into_id is None]
     general = next((t for t in themes if t.kind == ThemeKind.GENERAL), None)
     # Confirming themes can demote every discovered theme to a candidate, so candidates count too.
     if not any(t.kind != ThemeKind.GENERAL for t in themes):
@@ -277,13 +277,13 @@ async def load_theme_set(
         and counts.get(t.id, 0) >= min_candidate_reviews
     ]
     candidates.sort(key=lambda t: -counts[t.id])
-    return ThemeSet(discovered=discovered, candidates=candidates, general=general)
+    return ThemeSet(established=established, candidates=candidates, general=general)
 
 
 def build_system_prompt(entity: Entity, themes: ThemeSet) -> str:
     subject = f"{entity.name} ({entity.description})" if entity.description else entity.name
-    discovered_list = "\n".join(
-        f"- id {theme.id}, {theme.name}: {theme.description}" for theme in themes.discovered
+    established_list = "\n".join(
+        f"- id {theme.id}, {theme.name}: {theme.description}" for theme in themes.established
     ) or "(none yet)"
     candidate_section = ""
     if themes.candidates:
@@ -291,7 +291,7 @@ def build_system_prompt(entity: Entity, themes: ThemeSet) -> str:
         candidate_section = CANDIDATE_SECTION_TEMPLATE.format(candidate_list=candidate_list)
     return SYSTEM_PROMPT_TEMPLATE.format(
         subject=subject,
-        discovered_list=discovered_list,
+        established_list=established_list,
         candidate_section=candidate_section,
         general_id=themes.general.id,
     )
@@ -496,7 +496,7 @@ class ThemeResolver:
                     kind=ThemeKind.CANDIDATE,
                     name=title,
                     description=PLACEHOLDER_DESCRIPTION.format(title=title),
-                    discovered_in_run_id=self.run_id,
+                    created_in_run_id=self.run_id,
                 )
                 .on_conflict_do_nothing()
                 .returning(Theme.id)

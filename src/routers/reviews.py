@@ -179,7 +179,7 @@ async def review_filters(
     )
 
 
-KIND_ORDER = {ThemeKind.DISCOVERED: 0, ThemeKind.CANDIDATE: 1, ThemeKind.GENERAL: 2}
+KIND_ORDER = {ThemeKind.ESTABLISHED: 0, ThemeKind.CANDIDATE: 1, ThemeKind.GENERAL: 2}
 
 ORDER = {
     Sort.NEWEST: (Review.review_date.desc().nulls_last(), Review.id.desc()),

@@ -163,7 +163,7 @@ async def test_an_answer_streams_runs_tools_and_keeps_only_citations_of_reviews_
     assert answer.status == ChatStatus.COMPLETE and answer.cited_review_ids == [newest_service]
     assert answer.input_tokens == 2000 and answer.output_tokens == 200 and answer.cost_usd == Decimal(str(round(expected, 6)))
     assert answer.tool_calls == [{"name": "theme_reviews", "input": {"theme_id": seeded.service.id, "limit": 6}, "error": False}]
-    assert "Removed citations" in answer.error
+    assert "Removed citations" in answer.notes and answer.error is None
 
 
 async def test_a_follow_up_sends_the_earlier_turns(call, seeded, chat_setup):
@@ -667,7 +667,7 @@ async def test_a_failed_check_shows_the_draft_and_says_so(call, db, seeded, chat
     events = events_of(await ask(call, seeded.entity_id))
     assert events[-1][0] == "done" and events[-1][1]["content"] == draft
     message = await saved_answer(db, events)
-    assert "The check failed" in message.error and message.verification["error"].startswith("The check failed")
+    assert "The check failed" in message.notes and message.verification["error"].startswith("The check failed")
 
 
 async def test_a_failed_correction_shows_the_draft(call, db, seeded, chat_setup, monkeypatch):
@@ -681,7 +681,7 @@ async def test_a_failed_correction_shows_the_draft(call, db, seeded, chat_setup,
     assert events[-2] == ("text", {"delta": wrong}) and events[-1][1]["content"] == wrong
     message = await saved_answer(db, events)
     assert message.draft is None and message.verification["corrected"] is False
-    assert "The correction failed" in message.error
+    assert "The correction failed" in message.notes
 
 
 def test_the_check_sees_each_result_after_the_call_that_made_it():

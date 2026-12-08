@@ -27,7 +27,7 @@ def theme_count_of(entity_id):
     return (
         select(func.count())
         .select_from(Theme)
-        .where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.DISCOVERED, Theme.merged_into_id.is_(None))
+        .where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.ESTABLISHED, Theme.merged_into_id.is_(None))
         .scalar_subquery()
     )
 

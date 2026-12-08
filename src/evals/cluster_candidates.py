@@ -65,7 +65,7 @@ async def seen_candidates(entity_id: int, embedder, text: str) -> Candidates | N
                     Theme.entity_id == entity_id,
                     Theme.kind == ThemeKind.CANDIDATE,
                     ThemeEmbedding.model == embedder.model,
-                    Theme.discovered_in_run_id <= last,
+                    Theme.created_in_run_id <= last,
                 )
                 .order_by(Theme.id)
             )

@@ -290,7 +290,7 @@ async def ask(
             notes.append(f"Removed citations of reviews it wasn't shown: {sorted(set(dropped))}.")
         message = ChatMessage(
             conversation_id=conversation_id, role=ChatRole.ASSISTANT, content=text, cited_review_ids=cited,
-            status=answer_status, error="\n".join(filter(None, [error, *notes])) or None, model=record.model,
+            status=answer_status, error=error, notes="\n".join(notes) or None, model=record.model,
             input_tokens=record.input_tokens, output_tokens=record.output_tokens,
             cache_write_tokens=record.cache_write_tokens, cache_read_tokens=record.cache_read_tokens,
             cost_usd=record.cost, tool_calls=record.tool_calls,
@@ -303,7 +303,8 @@ async def ask(
     async def events():
         record = AnswerRecord(model=settings.chat_model)
         yield sse("conversation", {"id": conversation_id})
-        failure: str | None = None
+        failure: str | None = None  # shown to the user
+        failure_detail: str | None = None  # saved with it, not shown
         try:
             async for event in answer_question(
                 client, context, overview, history, body.question, record, today(), on_screen,
@@ -319,7 +320,7 @@ async def ask(
             failure = str(error)
         except anthropic.APIError as error:
             failure = "The assistant isn't available right now. Please try again in a minute."
-            record.notes.append(f"{type(error).__name__}: {error}")
+            failure_detail = f"{type(error).__name__}: {error}"
         except BaseException:
             # The client went away (the task is cancelled) or something unexpected broke: save what
             # there is, shielded from the cancellation, then let it propagate.
@@ -328,7 +329,7 @@ async def ask(
                 await save(record, ChatStatus.INTERRUPTED, "The answer was cut off.")
             raise
         if failure is not None:
-            message = await save(record, ChatStatus.FAILED, failure)
+            message = await save(record, ChatStatus.FAILED, "\n".join(filter(None, [failure, failure_detail])))
             yield sse("error", {"message": failure, "message_id": message.id})
             return
         message = await save(record, ChatStatus.COMPLETE, None)

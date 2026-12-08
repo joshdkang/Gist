@@ -177,7 +177,7 @@ async def seed_results(db: AsyncSession, entity_id: int) -> Seeded:
     def theme(name: str, kind: ThemeKind) -> Theme:
         return Theme(entity_id=entity_id, kind=kind, name=name, description=f"About {name.lower()}.")
 
-    service, price = theme("Service", ThemeKind.DISCOVERED), theme("Price", ThemeKind.DISCOVERED)
+    service, price = theme("Service", ThemeKind.ESTABLISHED), theme("Price", ThemeKind.ESTABLISHED)
     parking, valet = theme("Parking", ThemeKind.CANDIDATE), theme("Valet", ThemeKind.CANDIDATE)
     rare = theme("Rare", ThemeKind.CANDIDATE)
     db.add_all([service, price, parking, valet, rare])

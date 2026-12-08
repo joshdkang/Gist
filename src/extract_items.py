@@ -166,18 +166,18 @@ class ExtractionOutcome:
 
 
 async def item_themes(db: AsyncSession, entity_id: int) -> dict[int, Theme]:
-    """The themes that get items, by id: the established ones (discovered, not merged), then the
+    """The themes that get items, by id: the established ones (not merged), then the
     candidates at least CANDIDATE_MIN_REVIEWS reviews raise (counting those merged into them), the
     emerging topics the pages and the chat list. A rarer candidate is a single point by construction;
     one that reaches the threshold later becomes due, as a promoted one does."""
     themes = (await db.scalars(
         select(Theme).where(
             Theme.entity_id == entity_id, Theme.merged_into_id.is_(None),
-            Theme.kind.in_([ThemeKind.DISCOVERED, ThemeKind.CANDIDATE]),
+            Theme.kind.in_([ThemeKind.ESTABLISHED, ThemeKind.CANDIDATE]),
         ).order_by(Theme.id)
     )).all()
     counts = await candidate_review_counts(db, entity_id)
-    established = [theme for theme in themes if theme.kind == ThemeKind.DISCOVERED]
+    established = [theme for theme in themes if theme.kind == ThemeKind.ESTABLISHED]
     emerging = [
         theme for theme in themes
         if theme.kind == ThemeKind.CANDIDATE and counts.get(theme.id, 0) >= CANDIDATE_MIN_REVIEWS

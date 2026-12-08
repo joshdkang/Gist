@@ -449,7 +449,7 @@ def applied_filters(given: ListThemesInput) -> dict[str, Any]:
 
 async def run_list_themes(context: ToolContext, given: ListThemesInput) -> dict[str, Any]:
     listing = await list_themes(
-        kind=ThemeKind.DISCOVERED, include_candidates=True, recent_days=90,
+        kind=ThemeKind.ESTABLISHED, include_candidates=True, recent_days=90,
         **rating_filter_args(context, given.rating), period=starts(given.period),
         interval=TrendInterval(given.interval.value) if given.interval else None,
         **search_args(given.q, given.search_mode),

@@ -457,7 +457,7 @@ async def plant_review(db, entity_id: int) -> int:
     run_id = await db.scalar(select(func.max(AnalysisRun.id)).where(AnalysisRun.entity_id == entity_id))
     theme_id = await db.scalar(
         select(ReviewTheme.theme_id).join(Theme, Theme.id == ReviewTheme.theme_id)
-        .where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.DISCOVERED)
+        .where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.ESTABLISHED)
         .group_by(ReviewTheme.theme_id).order_by(func.count().desc()).limit(1)
     )
     review = Review(

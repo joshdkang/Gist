@@ -11,7 +11,7 @@ import type { Match, ThemeChoices } from "@/lib/reviewFilters";
 import type { RatingFilter, RatingScale, ReviewFacets, Sentiment, ThemeFacet, TrendInterval } from "@/lib/types";
 
 const HEADINGS: Record<ThemeFacet["kind"], string> = {
-  discovered: "Themes",
+  established: "Themes",
   candidate: "Emerging topics",
   general: "No specific topic",
 };
@@ -183,7 +183,7 @@ export function ReviewFilterPanel({
       </div>
       <div className="px-2 pb-2">
         {facets.themes.map((facet) => {
-          const heading = facet.kind !== previousKind && facet.kind !== "discovered" ? HEADINGS[facet.kind] : null;
+          const heading = facet.kind !== previousKind && facet.kind !== "established" ? HEADINGS[facet.kind] : null;
           previousKind = facet.kind;
           return (
             <div key={facet.id}>

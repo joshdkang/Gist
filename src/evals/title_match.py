@@ -71,7 +71,7 @@ async def pairs_for(entity_id: int, model: str) -> list[Pair]:
                     Theme.entity_id == entity_id,
                     Theme.kind == ThemeKind.CANDIDATE,
                     ThemeEmbedding.model == model,
-                    Theme.discovered_in_run_id <= last_consolidation,  # a worker job classifies and consolidates in one run
+                    Theme.created_in_run_id <= last_consolidation,  # a worker job classifies and consolidates in one run
                 )
             )
         ).all()

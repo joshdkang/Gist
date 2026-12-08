@@ -11,7 +11,7 @@ so candidates include spelling variants ("Brisket", "Beef brisket") and closely 
    merged into one canonical candidate by setting merged_into_id and merged_in_run_id. Nothing is
    deleted or retagged, counts follow the mapping, and a merge is undone by clearing those columns.
 3. Promotes: a candidate that enough reviews raise, counting its merged members, becomes a
-   `discovered` theme. Its tags already exist, so no reclassification is needed.
+   `established` theme. Its tags already exist, so no reclassification is needed.
 
 The functions take their session and API client as arguments so the job worker can reuse them.
 
@@ -218,7 +218,7 @@ async def trigger_status(db: AsyncSession, entity_id: int) -> TriggerStatus:
     created_by = aliased(AnalysisRun)
     query = (
         select(Theme.id)
-        .join(created_by, created_by.id == Theme.discovered_in_run_id)
+        .join(created_by, created_by.id == Theme.created_in_run_id)
         .where(
             Theme.entity_id == entity_id,
             Theme.kind == ThemeKind.CANDIDATE,
@@ -402,7 +402,7 @@ async def run_consolidation(
             await db.scalars(
                 select(Theme).where(
                     Theme.entity_id == entity_id,
-                    Theme.kind == ThemeKind.DISCOVERED,
+                    Theme.kind == ThemeKind.ESTABLISHED,
                     Theme.merged_into_id.is_(None),
                 )
             )
@@ -473,7 +473,7 @@ async def apply_consolidation(
                 kind=ThemeKind.CANDIDATE,
                 name=group.name.strip(),
                 description=group.description.strip(),
-                discovered_in_run_id=run_id,
+                created_in_run_id=run_id,
             )
             db.add(canonical)
             await db.flush()
@@ -502,7 +502,7 @@ async def apply_consolidation(
 async def promote_candidates(
     db: AsyncSession, entity_id: int, summary: ApplySummary, client: AsyncAnthropic | None = None
 ) -> None:
-    """Make every candidate that enough reviews raise (merged ones included) a discovered theme.
+    """Make every candidate that enough reviews raise (merged ones included) an established theme.
 
     With a client, each promoted theme's description is then rewritten from review evidence and
     its neighbouring themes (describe_themes.refine_description). All promotions are saved first,
@@ -520,7 +520,7 @@ async def promote_candidates(
         if classify.is_placeholder(candidate.description):
             summary.not_promoted_without_description.append(candidate.name)
             continue
-        await db.execute(update(Theme).where(Theme.id == candidate.id).values(kind=ThemeKind.DISCOVERED))
+        await db.execute(update(Theme).where(Theme.id == candidate.id).values(kind=ThemeKind.ESTABLISHED))
         summary.promoted.append(candidate.name)
         promoted.append((candidate.id, candidate.name))
     await db.commit()
@@ -560,7 +560,7 @@ async def undo_consolidation(db: AsyncSession, run_id: int) -> int:
     )
     child = aliased(Theme)
     created = select(Theme.id).where(
-        Theme.discovered_in_run_id == run_id,
+        Theme.created_in_run_id == run_id,
         Theme.kind == ThemeKind.CANDIDATE,
         ~select(ReviewTheme.review_id).where(ReviewTheme.theme_id == Theme.id).exists(),
         ~select(child.id).where(child.merged_into_id == Theme.id).exists(),

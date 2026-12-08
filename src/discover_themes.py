@@ -310,11 +310,11 @@ async def run_discovery(
     return tracked.run, result, sample
 
 
-async def has_discovered_themes(db: AsyncSession, entity_id: int) -> bool:
+async def has_established_themes(db: AsyncSession, entity_id: int) -> bool:
     count = await db.scalar(
         select(func.count())
         .select_from(Theme)
-        .where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.DISCOVERED)
+        .where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.ESTABLISHED)
     )
     return count > 0
 
@@ -327,10 +327,10 @@ async def save_discovered_themes(
         [
             {
                 "entity_id": entity_id,
-                "kind": ThemeKind.DISCOVERED,
+                "kind": ThemeKind.ESTABLISHED,
                 "name": theme.name.strip(),
                 "description": theme.description.strip(),
-                "discovered_in_run_id": run_id,
+                "created_in_run_id": run_id,
                 "provisional": True,
             }
             for theme in result.themes
@@ -396,7 +396,7 @@ async def main(entity_id: int, runs: int, per_level: int, save: bool) -> None:
         entity = await db.get(Entity, entity_id)
         if entity is None:
             raise SystemExit(f"No entity with id {entity_id}")
-        if save and await has_discovered_themes(db, entity_id):
+        if save and await has_established_themes(db, entity_id):
             raise SystemExit("This entity already has discovered themes; rediscovery isn't built yet.")
 
         OUTPUT_DIR.mkdir(exist_ok=True)
@@ -431,7 +431,7 @@ async def save_report(report_path: Path) -> None:
             or run.status != RunStatus.SUCCEEDED
         ):
             raise SystemExit(f"Run {run_id} isn't a succeeded discovery run for entity {entity_id}.")
-        if await has_discovered_themes(db, entity_id):
+        if await has_established_themes(db, entity_id):
             raise SystemExit("This entity already has discovered themes; rediscovery isn't built yet.")
         await save_discovered_themes(db, entity_id, run_id, result)
     await engine.dispose()

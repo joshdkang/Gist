@@ -277,7 +277,7 @@ async def test_run_list_and_detail(upload, call, entity, db, bob):
     runs = (await call("GET", f"/entities/{entity_id}/runs")).json()
     assert [run["id"] for run in runs] == [second, first]                  # newest first
     assert set(runs[0]) == {"id", "type", "status", "reviews_processed", "input_tokens", "output_tokens",
-                            "error", "created_at", "started_at", "completed_at"}
+                            "error", "notes", "created_at", "started_at", "completed_at"}
     queued = (await call("GET", f"/entities/{entity_id}/runs?status=queued")).json()
     assert [run["id"] for run in queued] == [second]
     assert (await call("GET", f"/entities/{entity_id}/runs?status=bogus")).status_code == 422
@@ -352,7 +352,7 @@ async def test_delete_cascades_and_is_owner_only(upload, call, entity, db, bob, 
 
 
 async def test_entities_report_their_established_theme_count(call, seeded):
-    # Service and Price are discovered; Parking, Valet and Rare are candidates; General is not counted.
+    # Service and Price are established; Parking, Valet and Rare are candidates; General is not counted.
     listed = (await call("GET", "/entities", params={"scope": "mine"})).json()
     assert [item["theme_count"] for item in listed if item["id"] == seeded.entity_id] == [2]
     assert (await call("GET", f"/entities/{seeded.entity_id}")).json()["theme_count"] == 2

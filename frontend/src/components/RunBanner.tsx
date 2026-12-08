@@ -3,15 +3,20 @@ import { isActive } from "@/lib/queries";
 import type { RunDetail, Step, StepKind } from "@/lib/types";
 
 const STEP_NAMES: Record<StepKind, string> = {
+  embed: "Embed",
   discover: "Discover",
   classify: "Classify",
   confirm: "Confirm",
   consolidate: "Consolidate",
   promote: "Promote",
+  items: "Items",
+  "group items": "Group items",
 };
 
 function describeStep(step: Step): string {
   switch (step.kind) {
+    case "embed":
+      return "Preparing reviews for search by meaning";
     case "discover":
       return "Discovering themes from a sample of reviews";
     case "classify":
@@ -22,6 +27,10 @@ function describeStep(step: Step): string {
       return "Merging overlapping emerging topics";
     case "promote":
       return "Promoting emerging topics that reached 4% of reviews";
+    case "items":
+      return "Finding the items each review names within its themes";
+    case "group items":
+      return "Grouping item names that mean the same item";
   }
 }
 

@@ -103,21 +103,21 @@ class TrackedStep:
         outcome: str | None = None,
         warnings: str | None = None,
     ) -> None:
-        """Finish the step. `warnings` are notes on a step that worked, kept in `error`."""
+        """Finish the step. `warnings` are notes on a step that worked, kept in `notes`."""
         now = datetime.now(UTC)
         self.step.status = StepStatus.SUCCEEDED
         self.step.outcome = outcome
         self.step.reviews_processed = reviews_processed
         self.step.input_tokens = input_tokens
         self.step.output_tokens = output_tokens
-        self.step.error = warnings
+        self.step.notes = warnings
         self.step.completed_at = now
         self.run.reviews_processed += reviews_processed
         self.run.input_tokens += input_tokens
         self.run.output_tokens += output_tokens
         if self.owns_run:
             self.run.status = RunStatus.SUCCEEDED
-            self.run.error = warnings
+            self.run.notes = warnings
             self.run.completed_at = now
         await stop_heartbeat(self.heartbeat)
         await db.commit()

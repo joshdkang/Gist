@@ -52,7 +52,7 @@ class StepKind(enum.StrEnum):
     CLASSIFY = "classify"        # tag the reviews that have no tags
     CONSOLIDATE = "consolidate"  # group overlapping candidates
     CONFIRM = "confirm"          # check the first themes against the classification and demote the ones too few reviews raise
-    PROMOTE = "promote"          # describe candidates and make the ones enough reviews raise discovered themes
+    PROMOTE = "promote"          # describe candidates and make the ones enough reviews raise established themes
     ITEMS = "items"              # list the items each review names under each established theme (extract_items.py)
     GROUP_ITEMS = "group items"  # merge a theme's item names that mean one item
 
@@ -65,9 +65,9 @@ class StepStatus(enum.StrEnum):
 
 
 class ThemeKind(enum.StrEnum):
-    DISCOVERED = "discovered"  # an established theme for this entity
-    CANDIDATE = "candidate"    # an uncovered point the classifier found; may be merged or promoted
-    GENERAL = "general"        # system theme: no discernible topic ("great", "would recommend")
+    ESTABLISHED = "established"  # a theme of the entity's main list: saved by discovery, or a promoted candidate
+    CANDIDATE = "candidate"      # an uncovered point the classifier found; may be merged or promoted
+    GENERAL = "general"          # system theme: no discernible topic ("great", "would recommend")
 
 
 class Sentiment(enum.StrEnum):
@@ -127,7 +127,7 @@ class Import(Base):
         ForeignKey("entities.id", ondelete="CASCADE"), index=True
     )
     filename: Mapped[str | None]
-    source: Mapped[str]  # adapter name, e.g. "csv" or "yelp"
+    source: Mapped[str]  # where the file came from: "csv" for an upload, or a loading script's label such as "yelp"
     # How to read `rating` for every review in this file, supplied by the uploader, e.g.
     # {"type": "numeric", "min": 1, "max": 5}, {"type": "binary"}, or
     # {"type": "labels", "labels": ["bad", "ok", "good"]}. Null when the file has no ratings.
@@ -188,15 +188,13 @@ class Theme(Base):
     description: Mapped[str] = mapped_column(Text)
     # Each entity has exactly one "general" theme, created by code. The classifier creates a
     # "candidate" for each uncovered point it finds. Consolidation merges overlapping candidates,
-    # and promotion turns a candidate that recurs enough into a "discovered" theme. Themes are never
+    # and promotion turns a candidate that recurs enough into an "established" theme. Themes are never
     # deleted or retired: they accumulate.
-    kind: Mapped[ThemeKind] = mapped_column(
-        string_enum(ThemeKind),
-        default=ThemeKind.DISCOVERED,
-        server_default=ThemeKind.DISCOVERED.value,
-    )
+    # No default: every insert names its kind, so one that forgets fails instead of making an
+    # established theme.
+    kind: Mapped[ThemeKind] = mapped_column(string_enum(ThemeKind))
     # The run that created this theme (discovery, classification, or consolidation). Null for general.
-    discovered_in_run_id: Mapped[int | None] = mapped_column(
+    created_in_run_id: Mapped[int | None] = mapped_column(
         ForeignKey("analysis_runs.id", ondelete="SET NULL")
     )
     # Set when consolidation folded this candidate into another theme. Tags stay on this row, and
@@ -243,11 +241,12 @@ class AnalysisRun(Base):
     )
     type: Mapped[RunType] = mapped_column(string_enum(RunType))
     status: Mapped[RunStatus] = mapped_column(string_enum(RunStatus), default=RunStatus.QUEUED)
-    model: Mapped[str | None]  # set when the worker picks a model
+    model: Mapped[str | None]  # a script's single-step run; null for an analyze run, whose steps each record theirs
     reviews_processed: Mapped[int] = mapped_column(default=0)
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
-    error: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)  # why the run failed
+    notes: Mapped[str | None] = mapped_column(Text)  # remarks on a run that succeeded, such as a step that was skipped
     created_at: Mapped[datetime] = created_at_column()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -268,14 +267,17 @@ class RunStep(Base):
     kind: Mapped[StepKind] = mapped_column(string_enum(StepKind))
     status: Mapped[StepStatus] = mapped_column(string_enum(StepStatus), default=StepStatus.RUNNING)
     model: Mapped[str | None]
-    # What the step did with its result: classify "saved" or "dry run"; discover "saved" or "report only"
-    # (a report is written without saving the themes); consolidate "applied" or "proposed" (groups found,
-    # nothing merged); promote "promoted". Null while running, after a failure, and when skipped.
+    # What the step did with its result: embed "saved"; discover "saved" or "report only" (a report is
+    # written without saving the themes); classify "saved" or "dry run"; confirm "confirmed" or
+    # "demoted"; consolidate "applied" or "proposed" (groups found, nothing merged); promote "promoted"
+    # or "nothing promoted"; items "saved" or "dry run"; group items "applied", "proposed" or "undone".
+    # Null while running, after a failure, and when skipped.
     outcome: Mapped[str | None]
     reviews_processed: Mapped[int] = mapped_column(default=0)
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
-    error: Mapped[str | None] = mapped_column(Text)  # the failure, or the warnings of a succeeded step
+    error: Mapped[str | None] = mapped_column(Text)  # why the step failed
+    notes: Mapped[str | None] = mapped_column(Text)  # warnings from a step that succeeded
     created_at: Mapped[datetime] = created_at_column()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -432,7 +434,8 @@ class ChatMessage(Base):
     content: Mapped[str] = mapped_column(Text)
     cited_review_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list)
     status: Mapped[ChatStatus] = mapped_column(string_enum(ChatStatus), default=ChatStatus.COMPLETE)
-    error: Mapped[str | None] = mapped_column(Text)  # the failure, or notes on a finished answer
+    error: Mapped[str | None] = mapped_column(Text)  # why the answer failed or stopped
+    notes: Mapped[str | None] = mapped_column(Text)  # remarks on the answer, such as citations removed
     model: Mapped[str | None]
     input_tokens: Mapped[int] = mapped_column(default=0)        # uncached input
     output_tokens: Mapped[int] = mapped_column(default=0)

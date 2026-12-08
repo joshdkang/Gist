@@ -14,6 +14,12 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`main.py`:** check at startup that `SUPABASE_URL` is set (in the lifespan), so a deployment
   missing it refuses to start instead of failing on the first request. `auth.py` builds the
   verifier lazily, which keeps `import auth` cheap, but defers the error.
+- **Supabase API settings:** turn the Data API off, or take `public` out of its exposed schemas.
+  Nothing uses it (the frontend uses only Supabase Auth; every read goes through FastAPI), and
+  then RLS and the revoked grants are a second wall rather than the only one. Supabase grants
+  `anon` and `authenticated` access to every new table by default, so today one migration that
+  forgets the revoke exposes a table until `check_rls.py` runs. Keep RLS and the check either way.
+- **CI:** run `python check_rls.py` after `alembic upgrade head` (it exits 1 on a problem).
 - **`main.py`:** add a `/health` endpoint for the container service's health checks.
 - **`database.py`:** `pool_pre_ping=True`, so a connection the database or a proxy has dropped is
   replaced instead of failing a request; and, if `DATABASE_URL` uses Supabase's transaction pooler,
@@ -25,6 +31,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 
 - **`config.py`:** `anthropic_api_key` is a plain `str`, unlike the other secrets (`SecretStr`), so
   it would show in a printed or logged `settings`.
+- **`check_rls.py`:** checks only ordinary tables (`relkind = 'r'`). A view in `public` would run
+  with its owner's rights, bypassing RLS, and functions in `public` are callable through the Data
+  API's `/rpc/`. There are none today; if any are added, extend the check (or turn the Data API
+  off, above).
 - **`main.py`:** `/me` has no `response_model`, so its response shape isn't declared or documented.
 - **`auth.py`:** drop `EdDSA` from `ALGORITHMS`: Supabase issues ES256 or RS256 tokens. Not a
   security gain (a token only verifies against a key the project publishes); the list is tidier.
@@ -42,3 +52,9 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 
 - **`database.py`:** `get_db` was annotated `-> AsyncSession`; it is an async generator, so
   `-> AsyncIterator[AsyncSession]`.
+- **`models.py`** (migration `d2f8a4c6e913`): the theme kind `discovered` is `established`;
+  `themes.kind` has no default; `discovered_in_run_id` is `created_in_run_id`; `notes` beside
+  `error` on steps, runs and chat messages; stale comments on `Import.source`,
+  `AnalysisRun.model` and `RunStep.outcome`. See `docs/decisions.md`.
+- **`frontend/src/components/RunBanner.tsx`:** the embed, items and group-items steps showed as
+  "undefined" while running.

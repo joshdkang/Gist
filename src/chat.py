@@ -206,7 +206,7 @@ async def build_context(
 ) -> tuple[str, ToolContext]:
     """The entity's overview for the system prompt, and the context the tools run in."""
     listing = await list_themes(
-        kind=ThemeKind.DISCOVERED, include_candidates=True, recent_days=90, rating=[], rating_scale=None,
+        kind=ThemeKind.ESTABLISHED, include_candidates=True, recent_days=90, rating=[], rating_scale=None,
         period=[], interval=None, q=None, search_mode=SearchMode.WORDS, entity=entity, db=db, embedder=embedder,
     )
     ratings = await rating_summary(db, entity.id)

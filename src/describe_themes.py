@@ -153,7 +153,7 @@ async def describe_candidates(
 
     examples = [
         theme for theme in themes
-        if theme.kind == ThemeKind.DISCOVERED and not classify.is_placeholder(theme.description)
+        if theme.kind == ThemeKind.ESTABLISHED and not classify.is_placeholder(theme.description)
     ][:3]
     subject = f"{entity.name} ({entity.description})" if entity.description else entity.name
     system_prompt = PROMPT_TEMPLATE.format(
@@ -265,7 +265,7 @@ async def refine_description(
             select(Theme)
             .where(
                 Theme.entity_id == entity_id,
-                Theme.kind == ThemeKind.DISCOVERED,
+                Theme.kind == ThemeKind.ESTABLISHED,
                 Theme.id != theme_id,
                 Theme.merged_into_id.is_(None),
             )
@@ -350,7 +350,7 @@ async def main(entity_id: int, model: str, refine_names: list[str] | None) -> No
                 theme = await db.scalar(
                     select(Theme).where(
                         Theme.entity_id == entity_id,
-                        Theme.kind == ThemeKind.DISCOVERED,
+                        Theme.kind == ThemeKind.ESTABLISHED,
                         func.lower(Theme.name) == name.lower(),
                     )
                 )

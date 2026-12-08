@@ -92,7 +92,7 @@ async def queue_analysis(
     has_themes = await session.scalar(
         select(
             select(Theme.id)
-            .where(Theme.entity_id == entity.id, Theme.kind == ThemeKind.DISCOVERED)
+            .where(Theme.entity_id == entity.id, Theme.kind == ThemeKind.ESTABLISHED)
             .exists()
         )
     )

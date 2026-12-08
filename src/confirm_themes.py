@@ -6,7 +6,7 @@ themes are saved as provisional (`themes.provisional`). When the first classific
 each one's real share is counted from the tags, the same count promotion uses. A theme that fewer
 reviews raise than promotion asks for (`promote_min_reviews`: 4% of the classified reviews, at least
 25) is demoted to a candidate. It keeps its name, description and tags, and promotion can bring it
-back if it grows. Every other provisional theme becomes a normal discovered theme.
+back if it grows. Every other provisional theme becomes a normal established theme.
 
 It is one threshold for becoming a theme and staying one. A demoted theme is under it, so promotion
 (which needs the count to reach it) never promotes the theme straight back.
@@ -72,7 +72,7 @@ async def confirm_provisional_themes(db: AsyncSession, entity_id: int) -> Confir
             kind = ThemeKind.CANDIDATE
         else:
             summary.confirmed.append(theme.name)
-            kind = ThemeKind.DISCOVERED
+            kind = ThemeKind.ESTABLISHED
         await db.execute(update(Theme).where(Theme.id == theme.id).values(kind=kind, provisional=False))
     await db.commit()
     return summary

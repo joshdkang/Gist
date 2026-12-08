@@ -29,9 +29,9 @@ See it run:
 - How `tests/conftest.py` signs in alice and bob with a key generated for the run.
 
 Answer:
-- [ ] Why is an entity the user can't see a 404 even when it exists?
-- [ ] Why does the API connect as `postgres`, and what stops anyone reading the tables directly?
-- [ ] What happens on a user's first request?
+- [x] Why is an entity the user can't see a 404 even when it exists?
+- [x] Why does the API connect as `postgres`, and what stops anyone reading the tables directly?
+- [x] What happens on a user's first request?
 
 Review for: the token checks (algorithm, audience, issuer, expiry); any endpoint without
 `get_current_user`; anything that lets ids be probed.

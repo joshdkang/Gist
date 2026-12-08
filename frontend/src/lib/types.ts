@@ -2,7 +2,8 @@
 
 export type Sentiment = "positive" | "negative" | "mixed" | "neutral";
 export type RunStatus = "queued" | "running" | "succeeded" | "failed";
-export type StepKind = "discover" | "classify" | "confirm" | "consolidate" | "promote";
+export type StepKind =
+  | "embed" | "discover" | "classify" | "confirm" | "consolidate" | "promote" | "items" | "group items";
 export type StepStatus = "running" | "succeeded" | "failed" | "skipped";
 export type TrendInterval = "month" | "quarter" | "year";
 
@@ -14,6 +15,7 @@ export interface Run {
   input_tokens: number;
   output_tokens: number;
   error: string | null;
+  notes: string | null;
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
@@ -27,6 +29,7 @@ export interface Step {
   outcome: string | null;
   reviews_processed: number;
   error: string | null;
+  notes: string | null;
   started_at: string | null;
   completed_at: string | null;
 }
@@ -69,7 +72,7 @@ export interface SentimentCounts {
 
 export interface ThemeSummary {
   id: number;
-  kind: "discovered" | "candidate";
+  kind: "established" | "candidate";
   name: string;
   description: string;
   review_count: number;
@@ -158,7 +161,7 @@ export interface ThemeTrend {
 
 export interface ThemeChange {
   id: number;
-  kind: "discovered" | "candidate";
+  kind: "established" | "candidate";
   name: string;
   description: string;
   previous: SentimentCounts;
@@ -228,7 +231,7 @@ export interface RatingScaleSummary {
 
 export interface ThemeRatingImpact {
   id: number;
-  kind: "discovered" | "candidate";
+  kind: "established" | "candidate";
   name: string;
   /** Rated reviews (on the scale) that raise the theme. */
   rated_reviews: number;
@@ -267,7 +270,7 @@ export interface RatingSummary {
 export interface ReviewTag {
   id: number;
   name: string;
-  kind: "discovered" | "candidate" | "general";
+  kind: "established" | "candidate" | "general";
   sentiment: Sentiment | null;
 }
 
@@ -279,7 +282,7 @@ export interface ReviewListItem extends Omit<ThemeReview, "sentiment"> {
 export interface ThemeFacet {
   id: number;
   name: string;
-  kind: "discovered" | "candidate" | "general";
+  kind: "established" | "candidate" | "general";
   /** Reviews raising the theme under the filters: the other filters with "any", the current results with "all". */
   count: number;
   /** For a chosen theme, its mentions by sentiment under the other filters. */

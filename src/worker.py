@@ -59,7 +59,7 @@ from describe_themes import REFINE_MODEL
 from discover_themes import (
     MIN_SAMPLE_SIZE,
     discovery_saved,
-    has_discovered_themes,
+    has_established_themes,
     run_discovery,
     save_discovered_themes,
 )
@@ -309,14 +309,14 @@ async def analyze(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) ->
 
     # Not "has no themes": confirming can demote every theme, and discovering again would only
     # repeat the same sample-based guess and spend the same money.
-    if not await has_discovered_themes(db, entity_id) and not await discovery_saved(db, entity_id):
+    if not await has_established_themes(db, entity_id) and not await discovery_saved(db, entity_id):
         review_count = await db.scalar(
             select(func.count()).select_from(Review).where(Review.entity_id == entity_id)
         )
         if review_count < MIN_SAMPLE_SIZE:
             return [f"Waiting for {MIN_SAMPLE_SIZE} reviews to find themes; the entity has {review_count}."]
         notes += await attempt(db, run, StepKind.DISCOVER, discover_step)
-        if not await has_discovered_themes(db, entity_id):
+        if not await has_established_themes(db, entity_id):
             return notes  # discovery was skipped; nothing below can run without themes
 
     if await count_unclassified_reviews(db, entity_id):
@@ -376,18 +376,19 @@ async def process_run(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun
     run_id = run.id
     try:
         notes = await analyze(db, client, run)
-        status, error = RunStatus.SUCCEEDED, "; ".join(notes) or None
+        status, error, run_notes = RunStatus.SUCCEEDED, None, "; ".join(notes) or None
     except JobFailed as failure:
-        status, error = RunStatus.FAILED, str(failure)
+        status, error, run_notes = RunStatus.FAILED, str(failure), None
     except Exception as failure:  # a bug or an outage outside any step
         logger.exception("Run %s failed", run_id)
         await db.rollback()
-        status, error = RunStatus.FAILED, f"Unexpected error: {failure}"
+        status, error, run_notes = RunStatus.FAILED, f"Unexpected error: {failure}", None
     finally:
         await stop_heartbeat(heartbeat)
     await db.refresh(run)
     run.status = status
     run.error = error
+    run.notes = run_notes
     run.completed_at = datetime.now(UTC)
     await db.commit()
 

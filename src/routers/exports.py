@@ -61,7 +61,7 @@ router = APIRouter(prefix="/entities/{entity_id}/exports", tags=["exports"])
 
 BYTE_ORDER_MARK = "﻿"
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
-KIND_LABELS = {ThemeKind.DISCOVERED: "theme", ThemeKind.CANDIDATE: "emerging topic", ThemeKind.GENERAL: "general"}
+KIND_LABELS = {ThemeKind.ESTABLISHED: "theme", ThemeKind.CANDIDATE: "emerging topic", ThemeKind.GENERAL: "general"}
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 # Rows written per chunk of the reviews export.
 STREAM_BATCH = 1000
@@ -172,7 +172,7 @@ async def export_themes(
     compare a theme's ratings with everyone else's).
     """
     listing = await list_themes(
-        kind=ThemeKind.DISCOVERED,
+        kind=ThemeKind.ESTABLISHED,
         include_candidates=True,
         recent_days=RECENT_DAYS,
         rating=rating,

@@ -76,7 +76,8 @@ class RunOut(BaseModel):
     reviews_processed: int
     input_tokens: int
     output_tokens: int
-    error: str | None
+    error: str | None  # why the run failed
+    notes: str | None  # remarks on a run that succeeded
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
@@ -93,7 +94,8 @@ class StepOut(BaseModel):
     reviews_processed: int  # for a classify step that is running, how many are done so far
     input_tokens: int
     output_tokens: int
-    error: str | None
+    error: str | None  # why the step failed
+    notes: str | None  # warnings from a step that succeeded
     started_at: datetime | None
     completed_at: datetime | None
 
@@ -111,7 +113,7 @@ class EntityOut(BaseModel):
     is_public: bool
     is_owner: bool
     review_count: int
-    theme_count: int = Field(description="Established (discovered) themes; 0 means not analyzed yet")
+    theme_count: int = Field(description="Established themes; 0 means not analyzed yet")
     created_at: datetime
 
     @classmethod

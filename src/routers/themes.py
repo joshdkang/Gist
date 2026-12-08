@@ -191,7 +191,7 @@ async def get_theme(db: AsyncSession, entity: Entity, theme_id: int) -> Theme:
 
 @router.get("", response_model=ThemeList)
 async def list_themes(
-    kind: ThemeKind = Query(ThemeKind.DISCOVERED, description="discovered or candidate"),
+    kind: ThemeKind = Query(ThemeKind.ESTABLISHED, description="established or candidate"),
     include_candidates: bool = Query(
         False, description="Also return the listed candidates in `candidates`, so one call serves an overview"
     ),
@@ -251,7 +251,7 @@ async def list_themes(
         select(Theme).where(Theme.entity_id == entity.id, Theme.merged_into_id.is_(None))
     )
 
-    listed: dict[ThemeKind, list[ThemeSummary]] = {ThemeKind.DISCOVERED: [], ThemeKind.CANDIDATE: []}
+    listed: dict[ThemeKind, list[ThemeSummary]] = {ThemeKind.ESTABLISHED: [], ThemeKind.CANDIDATE: []}
     general = GeneralSummary(review_count=0, share=0.0)
     for theme in themes:
         counter = counts["matching"].get(theme.id, Counter())
@@ -263,7 +263,7 @@ async def list_themes(
         if match is not None and review_count == 0:
             continue
         unfiltered_count = sum(counts["all"].get(theme.id, Counter()).values())
-        if theme.kind == ThemeKind.DISCOVERED or unfiltered_count >= CANDIDATE_MIN_REVIEWS:
+        if theme.kind == ThemeKind.ESTABLISHED or unfiltered_count >= CANDIDATE_MIN_REVIEWS:
             recent_count = sum(counts.get("recent", {}).get(theme.id, Counter()).values())
             listed[theme.kind].append(
                 ThemeSummary(

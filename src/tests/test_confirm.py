@@ -21,7 +21,7 @@ async def test_themes_under_the_threshold_are_demoted_and_the_rest_confirmed(db,
     service, price = await db.get(Theme, seeded.service.id), await db.get(Theme, seeded.price.id)
     await db.refresh(service)
     await db.refresh(price)
-    assert (service.kind, service.provisional) == (ThemeKind.DISCOVERED, False)
+    assert (service.kind, service.provisional) == (ThemeKind.ESTABLISHED, False)
     assert (price.kind, price.provisional) == (ThemeKind.CANDIDATE, False)
     assert price.name == "Price" and price.description == "About price."    # kept as it was
     assert not await has_provisional_themes(db, seeded.entity_id)
