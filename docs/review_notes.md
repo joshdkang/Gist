@@ -1,0 +1,44 @@
+# Backend review notes
+
+Findings from the backend code review (`docs/code_review_plan.md`), one per line: file, what, why it
+matters. Each is to be fixed, or recorded as a decision, before deploying.
+
+## Before deploying
+
+- **Supabase Auth settings:** keep "Confirm email" on. `auth.py` trusts the token's email without
+  checking that it was confirmed, so with confirmation off a user could claim an address they
+  don't own and take it from its real owner, who would then get a 409 on sign-in.
+- **`tests/`:** test that the verifier refuses bad tokens: expired, wrong issuer, wrong audience,
+  `alg: HS256` and `alg: none`, anonymous, no email, a subject that isn't a UUID. Only a missing
+  token is tested now, and this is the most security-critical code.
+- **`main.py`:** check at startup that `SUPABASE_URL` is set (in the lifespan), so a deployment
+  missing it refuses to start instead of failing on the first request. `auth.py` builds the
+  verifier lazily, which keeps `import auth` cheap, but defers the error.
+- **`main.py`:** add a `/health` endpoint for the container service's health checks.
+- **`database.py`:** `pool_pre_ping=True`, so a connection the database or a proxy has dropped is
+  replaced instead of failing a request; and, if `DATABASE_URL` uses Supabase's transaction pooler,
+  turn off asyncpg's prepared statement cache (`statement_cache_size=0`), which the pooler breaks.
+- **`config.py`:** decide `chat_daily_spend_ceiling_usd` for production: it caps what all users'
+  chat can cost in a day.
+
+## Smaller
+
+- **`config.py`:** `anthropic_api_key` is a plain `str`, unlike the other secrets (`SecretStr`), so
+  it would show in a printed or logged `settings`.
+- **`main.py`:** `/me` has no `response_model`, so its response shape isn't declared or documented.
+- **`auth.py`:** drop `EdDSA` from `ALGORITHMS`: Supabase issues ES256 or RS256 tokens. Not a
+  security gain (a token only verifies against a key the project publishes); the list is tidier.
+- **Endpoints called directly** (by `routers/exports.py` and `chat_tools.py`): every parameter
+  must be passed, because a parameter left out keeps its `Query(...)` object as its value. This
+  caused a bug once (`item_sentiment`). A test calling each wrapped endpoint through its caller
+  catches it; consider whether the shared logic should move out of the endpoint functions.
+- **Every router:** move parameters to `Annotated` (`x: Annotated[int | None, Query()] = None`,
+  `entity: Annotated[Entity, Depends(get_readable_entity)]`), FastAPI's recommended form since
+  0.95. The default is then a real value, so a direct call that leaves a parameter out gets
+  `None`, not a `Query` object: it removes the class of bug above. Aliases such as
+  `CurrentUser = Annotated[User, Depends(get_current_user)]` also shorten every signature.
+
+## Fixed during the review
+
+- **`database.py`:** `get_db` was annotated `-> AsyncSession`; it is an async generator, so
+  `-> AsyncIterator[AsyncSession]`.
