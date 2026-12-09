@@ -53,9 +53,9 @@ See it run:
   money until the worker runs).
 
 Answer:
-- [ ] How does uploading the same file twice avoid duplicates when files have no review ids?
-- [ ] When does an upload queue nothing?
-- [ ] Why only one waiting job per entity, and why is a running job never reused?
+- [x] How does uploading the same file twice avoid duplicates when files have no review ids?
+- [x] When does an upload queue nothing?
+- [x] Why only one waiting job per entity, and why is a running job never reused?
 
 Review for: the size and row limits; a file that isn't UTF-8; rating scales; what a malformed row does.
 
