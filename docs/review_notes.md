@@ -20,6 +20,27 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`routers/imports.py` (later):** a Windows Excel "CSV (Comma delimited)" file is usually
   Windows-1252, not UTF-8, and is refused with "The file must be UTF-8 text." Refusing is right
   (guessing encodings mangles text), but the message should say what to do: save it as "CSV UTF-8".
+- **`queueing.py` and `worker.py` (cost):** a run has no cap on the reviews it analyses. While a run
+  waits, every upload coalesces into it without counting against the daily run limit, and the
+  worker's classify step (and the items step after it) takes every unclassified review. Ten
+  uploads of 5,000 reviews make one run of 50,000 reviews, about $8 of classification at Cochon's
+  rate, plus item extraction. Nothing limits storage either: those reviews are inserted at upload.
+  **Decided:** an entity may have at most 5,000 reviews waiting for analysis (reviews without tags,
+  the worker's own test). An upload whose row count would take it over is refused with 409 ("4,200
+  reviews are still waiting for analysis; upload again when it finishes") before anything is
+  inserted. The row count is an upper bound (duplicates are found only while inserting), so a file
+  of mostly duplicates may be refused when it would have fitted; accepted for simplicity. This
+  bounds a run's cost and the rate reviews accumulate (at most 20 runs × 5,000 a day per user).
+  Keep a 5,000-review cap in the worker's selection as a safety net. A cap on an entity's total
+  reviews is a separate, later decision.
+- **`queueing.py`:** `queue_run` treats every `IntegrityError` as "another upload queued first"
+  and calls itself again. A foreign-key violation (the owner deleting the entity during an upload)
+  repeats forever, a database round trip each, until `RecursionError` and a 500. Retry once, or
+  only when the error names `uq_analysis_runs_entity_queued`.
+- **`queueing.py`:** the `user_id` parameters have no type hint (`uuid.UUID`).
+- **`queueing.py`, `schemas.py` and the upload page:** `QueueOutcome.reused` names the mechanism
+  (an existing row was returned), not the meaning, and clients rebuild three cases from two fields
+  (`run` null, `reused`). Replace both with `action: "queued" | "joined" | "none"` beside `run`.
 - **`entities.py`:** the docstring says "two system themes"; there is one (`general`).
 - **Supabase Auth settings:** keep "Confirm email" on. `auth.py` trusts the token's email without
   checking that it was confirmed, so with confirmation off a user could claim an address they
