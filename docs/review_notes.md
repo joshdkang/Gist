@@ -41,6 +41,14 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`queueing.py`, `schemas.py` and the upload page:** `QueueOutcome.reused` names the mechanism
   (an existing row was returned), not the meaning, and clients rebuild three cases from two fields
   (`run` null, `reused`). Replace both with `action: "queued" | "joined" | "none"` beside `run`.
+- **`frontend/src/lib/csv.ts` (`guessScale`):** one stray value throws the rating-scale guess off:
+  a single `7` among 1–5 ratings gives 1–10, and a single `NaN` gives "Ordered labels". A user who
+  accepts the guess stores wrong ratings without a word. Ignore values that aren't numbers, and
+  treat a lone outlier as off the scale rather than widening the range.
+- **Runs (`routers/runs.py`, `routers/entities.py`):** a queued run can't be cancelled, and delete
+  is refused (409) while one is queued or running. A user can't take back an analysis queued by
+  mistake, and without a worker an entity can't be deleted at all. Add a cancel for a queued run
+  (the owner; a running one finishes or fails).
 - **`entities.py`:** the docstring says "two system themes"; there is one (`general`).
 - **Supabase Auth settings:** keep "Confirm email" on. `auth.py` trusts the token's email without
   checking that it was confirmed, so with confirmation off a user could claim an address they
