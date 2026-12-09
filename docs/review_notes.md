@@ -71,6 +71,12 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   turn off asyncpg's prepared statement cache (`statement_cache_size=0`), which the pooler breaks.
 - **`config.py`:** decide `chat_daily_spend_ceiling_usd` for production: it caps what all users'
   chat can cost in a day.
+- **`tracking.py` (deployment):** set `HEARTBEAT_INTERVAL` (15 s) and `STALE_AFTER` (2 min) for the
+  container service. `STALE_AFTER` must stay well above the longest pause a live worker can have
+  between beats (CPU throttling, a slow database, the event loop blocked by one long synchronous
+  call), and well below how long a job may sit stranded after its container is replaced; it should
+  also exceed the service's shutdown grace period, so a worker being stopped isn't recovered while
+  it is still finishing. Consider making both settings in `config.py`.
 
 ## Smaller
 
@@ -93,6 +99,15 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   `None`, not a `Query` object: it removes the class of bug above. Aliases such as
   `CurrentUser = Annotated[User, Depends(get_current_user)]` also shorten every signature.
 
+- **`classify_reviews.py` and `extract_items.py` (chunk size):** a chunk is always 20 reviews. Why 20
+  isn't recorded and it was never measured against other sizes. The output is capped (16,000 tokens,
+  thinking included; a typical chunk writes about 6,600), but the input isn't: only each review is cut
+  to 10,000 characters, so a chunk ranges from a few hundred tokens to about 50,000 plus the theme
+  list, with nothing counted before sending. Consider sizing chunks by an estimated token count.
+- **`classify_reviews.py` (retry):** an answer cut off at the output limit leaves every review in
+  the chunk pending, so the retry sends the same 20 reviews with the same limit, is usually cut off
+  the same way, and all 20 fall back to `general`. Retry a cut-off chunk in halves.
+
 ## Fixed during the review
 
 - **`database.py`:** `get_db` was annotated `-> AsyncSession`; it is an async generator, so
@@ -107,3 +122,7 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   the comparison with the scale. It isn't a `ValueError`, so the upload was a 500 with the batches
   before it committed and no analysis queued. A non-finite rating is now off the scale (`None`),
   with a test.
+- **`tracking.py` and `worker.py` (clocks):** beats wrote `heartbeat_at` with Postgres's clock, but
+  the first heartbeat (`begin_step`, `claim_next_run`) and the stale cutoff in `recover_stale_runs`
+  used the worker machine's. A worker whose clock ran more than `STALE_AFTER` fast would have taken
+  live runs for stale ones and queued them again. All three now use `func.now()`.

@@ -178,7 +178,7 @@ async def begin_step(
             status=RunStatus.RUNNING,
             model=model,
             started_at=now,
-            heartbeat_at=now,
+            heartbeat_at=func.now(),  # the database's clock, like every beat and the stale check
         )
         db.add(run)
         try:

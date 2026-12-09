@@ -111,7 +111,7 @@ async def claim_next_run(db: AsyncSession) -> AnalysisRun | None:
     now = datetime.now(UTC)
     run.status = RunStatus.RUNNING
     run.started_at = now
-    run.heartbeat_at = now
+    run.heartbeat_at = func.now()  # the database's clock, like every beat and the stale check
     try:
         await db.commit()
     except IntegrityError:
@@ -128,7 +128,9 @@ async def recover_stale_runs(db: AsyncSession) -> int:
     run is just marked failed. A script's run is marked failed, since a script can't be re-run for it.
     """
     now = datetime.now(UTC)
-    cutoff = now - STALE_AFTER
+    # Computed in the database: heartbeats are written with its clock, and a worker whose own clock
+    # ran fast would otherwise take live runs for stale ones and queue them again.
+    cutoff = func.now() - STALE_AFTER
     stale = list(
         await db.scalars(
             select(AnalysisRun)
