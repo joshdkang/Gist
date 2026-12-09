@@ -88,6 +88,8 @@ def parse_rating(value: str, scale: NumericScale | BinaryScale | LabelScale) -> 
                 rating = Decimal(value)
             except InvalidOperation:
                 return None
+            if not rating.is_finite():  # "NaN" and "Infinity" parse, but NaN can't be compared
+                return None
             return rating if Decimal(str(scale.min)) <= rating <= Decimal(str(scale.max)) else None
         case BinaryScale():
             if value.lower() in TRUE_VALUES:

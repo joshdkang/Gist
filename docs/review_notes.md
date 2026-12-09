@@ -5,6 +5,14 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 
 ## Before deploying
 
+- **`ingestion.py`:** without a date column, a review's hash is its text alone, so identical short
+  reviews from different people ("Great app!") collapse into one and the rest count as skipped,
+  undercounting General. Include `external_id` in the hash when the mapping has one, and record
+  empty rows and duplicates separately on the import.
+- **`ingestion.py`:** dates and ratings that don't parse are stored as null without a word (US
+  dates without `date_format` give an entity with no trends). Count them on the import record and
+  show them after the upload.
+- **`entities.py`:** the docstring says "two system themes"; there is one (`general`).
 - **Supabase Auth settings:** keep "Confirm email" on. `auth.py` trusts the token's email without
   checking that it was confirmed, so with confirmation off a user could claim an address they
   don't own and take it from its real owner, who would then get a 409 on sign-in.
@@ -58,3 +66,7 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   `AnalysisRun.model` and `RunStep.outcome`. See `docs/decisions.md`.
 - **`frontend/src/components/RunBanner.tsx`:** the embed, items and group-items steps showed as
   "undefined" while running.
+- **`ingestion.py` (bug):** a rating cell of `NaN` made `parse_rating` raise `InvalidOperation` on
+  the comparison with the scale. It isn't a `ValueError`, so the upload was a 500 with the batches
+  before it committed and no analysis queued. A non-finite rating is now off the scale (`None`),
+  with a test.

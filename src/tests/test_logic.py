@@ -47,6 +47,9 @@ def test_numeric_ratings_must_be_on_the_scale():
     assert parse_rating("6", scale) is None
     assert parse_rating("0", scale) is None
     assert parse_rating("great", scale) is None
+    # Spreadsheets export these; NaN raised on the comparison with the scale and failed the upload.
+    for not_a_number in ("NaN", "nan", "sNaN", "Infinity", "-inf"):
+        assert parse_rating(not_a_number, scale) is None
 
 
 def test_binary_and_label_ratings():
