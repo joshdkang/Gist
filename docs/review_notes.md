@@ -12,6 +12,14 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`ingestion.py`:** dates and ratings that don't parse are stored as null without a word (US
   dates without `date_format` give an entity with no trends). Count them on the import record and
   show them after the upload.
+- **`routers/imports.py` (deployment):** the 5 MB limit is checked after the whole request has
+  arrived: Starlette receives the full multipart body first (1 MB in memory, the rest spooled to
+  disk), so a 2 GB upload uses bandwidth, disk and time before it is refused. Limit the request
+  size in front of the API (the proxy or load balancer), or refuse a `Content-Length` over about
+  6 MB in a middleware before the body is read.
+- **`routers/imports.py` (later):** a Windows Excel "CSV (Comma delimited)" file is usually
+  Windows-1252, not UTF-8, and is refused with "The file must be UTF-8 text." Refusing is right
+  (guessing encodings mangles text), but the message should say what to do: save it as "CSV UTF-8".
 - **`entities.py`:** the docstring says "two system themes"; there is one (`general`).
 - **Supabase Auth settings:** keep "Confirm email" on. `auth.py` trusts the token's email without
   checking that it was confirmed, so with confirmation off a user could claim an address they
