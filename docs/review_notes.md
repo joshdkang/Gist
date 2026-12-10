@@ -148,6 +148,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   the API doesn't return) and return a short, safe message.
 - **`routers/runs.py`:** `GET .../runs` has `limit` (default 20, at most 100) but no `offset`, so
   runs older than the latest 100 can't be listed. Add `offset`.
+- **`tracking.py` (`reviews_processed` on a run):** the run adds up its steps' counts, which count
+  different things: discover the reviews sampled, classify the reviews tagged, consolidate the
+  candidates grouped. Run 486 (Fire Tablet) reports 4,384 for an import of 3,655. Report the
+  classify step's count as the run's, or leave the total off and show it per step.
 - **`worker.py` (`attempt`):** a skipped step's reason is stored in `error`; it belongs in `notes`.
 - **`worker.py` (`analyze`):** when a job fails, the notes of the steps before the failure (such as
   a failed embed) are lost: they're a local list, and the exception skips the `return`.
@@ -179,3 +183,8 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   queued again without end, paying for model work each round. `analysis_runs.attempts` counts
   claims, and recovery fails the run instead of queuing it again after `MAX_RUN_ATTEMPTS` (3). A
   long job interrupted by three deployments in a row fails the same way; the next job finishes it.
+- **`classify_reviews.py` (bug):** the worker treats a failed embed as harmless, but classification
+  embeds new candidate titles to match them by meaning (`ThemeResolver.prepare`), unguarded. With
+  Voyage down or its key refused, the `EmbeddingError` failed the classify step (the chunk's model
+  call already paid), so nothing was classified until Voyage worked again. Matching now falls back
+  to names for the rest of the run, with a note on the step; with a test.

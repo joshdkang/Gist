@@ -45,7 +45,7 @@ from sqlalchemy.orm import aliased
 import discover_themes as discover
 from config import settings
 from database import async_session_maker, engine
-from embeddings import Embedder, configured_embedder, store_theme_vectors, theme_input
+from embeddings import Embedder, EmbeddingError, configured_embedder, store_theme_vectors, theme_input
 from models import (
     AnalysisRun,
     Entity,
@@ -427,6 +427,7 @@ class ThemeResolver:
         self.title_vectors: dict[str, np.ndarray] = {}
         self.matches: list[TitleMatch] = []
         self.embedding_tokens = 0
+        self.embedding_failure: str | None = None  # why matching by meaning stopped part way, if it did
 
     async def load(self) -> None:
         rows = await self.db.execute(
@@ -455,8 +456,13 @@ class ThemeResolver:
         self.vectors = unit_rows([vector for _, _, vector in vectors])
 
     async def prepare(self, titles: list[str]) -> None:
-        """Embed, in one request, the titles that no name matches and that have no vector yet."""
-        if self.embedder is None:
+        """Embed, in one request, the titles that no name matches and that have no vector yet.
+
+        Matching by meaning is a refinement: if Voyage can't be reached (or refuses the key), the rest
+        of the run matches titles by name only, and an unmatched near-duplicate becomes a candidate
+        for consolidation to merge. Classification must not fail for it.
+        """
+        if self.embedder is None or self.embedding_failure is not None:
             return
         new = sorted({
             normalize_title(title): title for title in titles
@@ -464,7 +470,11 @@ class ThemeResolver:
         }.items())
         if not new:
             return
-        result = await self.embedder.embed_documents([theme_input(title) for _, title in new])
+        try:
+            result = await self.embedder.embed_documents([theme_input(title) for _, title in new])
+        except EmbeddingError as error:
+            self.embedding_failure = str(error)  # not tried again this run: each try waits on retries
+            return
         self.embedding_tokens += result.tokens
         for (key, _), vector in zip(new, unit_rows(result.vectors)):
             self.title_vectors[key] = vector
@@ -703,6 +713,8 @@ async def run_classification(
     warnings = []
     if resolver.matches:
         warnings.append(f"{len(resolver.matches)} new titles matched an existing candidate by meaning")
+    if resolver.embedding_failure:
+        warnings.append(f"Matching titles by meaning stopped, so later titles matched by name only: {resolver.embedding_failure}")
     if outcome.fallbacks:
         counts = Counter(review.fallback for review in outcome.fallbacks)
         warnings.append("Assigned to `general` by code: " + ", ".join(f"{n} ({why})" for why, n in counts.items()))

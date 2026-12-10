@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 
 import classify_reviews
 from classify_reviews import ThemeResolver
-from embeddings import embed_missing_theme_names
+from embeddings import EmbeddingError, embed_missing_theme_names
 from models import AnalysisRun, RunStatus, RunType, Theme, ThemeEmbedding, ThemeKind
 
 
@@ -71,3 +71,36 @@ async def test_without_an_embedder_only_names_match(db, seeded):
     assert await resolver.resolve("parkings") == seeded.parking.id   # the normalized name
     assert await resolver.resolve("Parking spaces") != seeded.parking.id
     assert not resolver.title_vectors and resolver.embedding_tokens == 0
+
+
+class UnreachableEmbedder:
+    """Voyage down, or refusing the key: every request fails."""
+    model = "fake-embedder"
+
+    def __init__(self):
+        self.requests = 0
+
+    async def embed_documents(self, texts):
+        self.requests += 1
+        raise EmbeddingError("Voyage returned 401: invalid key")
+
+
+async def test_when_voyage_fails_titles_match_by_name_and_classification_goes_on(db, seeded, fake_embedder):
+    await embed_missing_theme_names(db, fake_embedder, seeded.entity_id)   # stored earlier, while it worked
+    run = AnalysisRun(entity_id=seeded.entity_id, type=RunType.CLASSIFY, status=RunStatus.RUNNING)
+    db.add(run)
+    await db.flush()
+    embedder = UnreachableEmbedder()
+    resolver = ThemeResolver(db, seeded.entity_id, run.id, embedder)
+    await resolver.load()
+
+    # No exception: the failure is recorded and the titles are resolved by name.
+    assert await resolve(resolver, "parkings") == [seeded.parking.id]
+    [created] = await resolve(resolver, "Parking spaces")
+    assert created != seeded.parking.id
+    assert resolver.embedding_failure == "Voyage returned 401: invalid key"
+    await resolve(resolver, "Valet area")   # a later chunk's title
+    assert embedder.requests == 1   # not tried again for the rest of the run
+    assert not resolver.title_vectors and resolver.embedding_tokens == 0
+    # The new candidate has no stored vector, so the next run's embed step will embed its name.
+    assert await db.scalar(select(ThemeEmbedding).where(ThemeEmbedding.theme_id == created)) is None
