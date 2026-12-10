@@ -4,7 +4,7 @@ export type Sentiment = "positive" | "negative" | "mixed" | "neutral";
 export type RunStatus = "queued" | "running" | "succeeded" | "failed";
 export type StepKind =
   | "embed" | "discover" | "classify" | "confirm" | "consolidate" | "promote" | "items" | "group items";
-export type StepStatus = "running" | "succeeded" | "failed" | "skipped";
+export type StepStatus = "running" | "succeeded" | "failed" | "skipped" | "interrupted";
 export type TrendInterval = "month" | "quarter" | "year";
 
 export interface Run {

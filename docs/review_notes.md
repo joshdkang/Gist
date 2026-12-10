@@ -71,6 +71,19 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   turn off asyncpg's prepared statement cache (`statement_cache_size=0`), which the pooler breaks.
 - **`config.py`:** decide `chat_daily_spend_ceiling_usd` for production: it caps what all users'
   chat can cost in a day.
+- **`worker.py` (deployment, rate limits):** `CONCURRENCY` (3 chunks at once) is per process and was
+  tuned to the organization's limit of 80,000 output tokens a minute. Two workers send twice as much;
+  the SDK's retries absorb the 429s, so jobs slow down rather than fail. Revisit with the production
+  account's limits and models: run one worker, or share a rate budget across workers.
+- **`worker.py` (deployment, two workers on one run):** nothing stops a worker that is alive but
+  can't beat for `STALE_AFTER` (its heartbeat writes failing, which are only logged, or its event
+  loop blocked) from having its run queued again and claimed by another worker while it still
+  works; both would then do the same steps. The usual guard is a fencing token: a claim number on
+  the run, with each write refused when its number is stale. Unlikely with one worker.
+- **`worker.py` (`run_worker`):** has no error handling, so an exception from `recover_stale_runs` or
+  `claim_next_run` ends the process: a dropped database connection, or an upload queueing a run
+  between recovery's "has a waiting run" check and its commit (the unique index then refuses the
+  requeue). Log the error, sleep and carry on.
 - **`tracking.py` (deployment):** set `HEARTBEAT_INTERVAL` (15 s) and `STALE_AFTER` (2 min) for the
   container service. `STALE_AFTER` must stay well above the longest pause a live worker can have
   between beats (CPU throttling, a slow database, the event loop blocked by one long synchronous
@@ -108,6 +121,19 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   the chunk pending, so the retry sends the same 20 reviews with the same limit, is usually cut off
   the same way, and all 20 fall back to `general`. Retry a cut-off chunk in halves.
 
+- **Runs (`queueing.py`, `worker.py`, the frontend): unfinished work is neither retried nor shown.**
+  A failed run is never retried, and a step skipped during the cooldown waits for the next job, but
+  only an upload that adds a new review queues one (re-uploading the same file adds none). After an
+  outage fails classification halfway, the untagged reviews stay untagged until the owner uploads
+  new reviews. The database knows which reviews are unclassified (no `review_themes` rows), but the
+  API doesn't say: an entity with themes shows as analyzed, its shares are of the classified reviews
+  only, and only the run banner says the last analysis failed. Add an "Analyze again" action (an
+  endpoint that queues a run, within the daily run limit) and report the unclassified count with the
+  entity.
+- **`worker.py` (`attempt`):** a skipped step's reason is stored in `error`; it belongs in `notes`.
+- **`worker.py` (`analyze`):** when a job fails, the notes of the steps before the failure (such as
+  a failed embed) are lost: they're a local list, and the exception skips the `return`.
+
 ## Fixed during the review
 
 - **`database.py`:** `get_db` was annotated `-> AsyncSession`; it is an async generator, so
@@ -126,3 +152,12 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   the first heartbeat (`begin_step`, `claim_next_run`) and the stale cutoff in `recover_stale_runs`
   used the worker machine's. A worker whose clock ran more than `STALE_AFTER` fast would have taken
   live runs for stale ones and queued them again. All three now use `func.now()`.
+- **`worker.py` (bug):** recovery marked a stopped worker's step `failed`, so the job queued again
+  saw a failure under an hour old and skipped that step. A worker stopped mid-classification left
+  the rest of the reviews untagged until the next upload, with the job reported as succeeded. The
+  step is now `interrupted`, which the cooldown passes over; with a test.
+- **`worker.py` (attempt limit, migration `f3b7d1e5a829`):** with no cooldown after an interruption,
+  a job that stops its worker every time (out of memory, say) would be claimed, interrupted and
+  queued again without end, paying for model work each round. `analysis_runs.attempts` counts
+  claims, and recovery fails the run instead of queuing it again after `MAX_RUN_ATTEMPTS` (3). A
+  long job interrupted by three deployments in a row fails the same way; the next job finishes it.

@@ -62,6 +62,7 @@ class StepStatus(enum.StrEnum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     SKIPPED = "skipped"          # not attempted, for example during the cooldown after a failure
+    INTERRUPTED = "interrupted"  # its worker stopped; unlike a failure, no cooldown follows
 
 
 class ThemeKind(enum.StrEnum):
@@ -253,6 +254,9 @@ class AnalysisRun(Base):
     # The worker updates this while a job runs. A running run whose heartbeat is old belongs to a
     # worker that stopped, and is put back in the queue.
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How many times a worker has claimed the run. A run whose worker keeps stopping is failed
+    # rather than queued again once it reaches worker.MAX_RUN_ATTEMPTS.
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class RunStep(Base):

@@ -5,10 +5,11 @@ import csv
 import io
 import json
 import re
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 import extract_items as extract
 import group_items as grouping
@@ -473,6 +474,48 @@ async def test_a_failed_item_step_is_a_note_and_waits_an_hour(db, seeded):
     assert notes[0].startswith("Skipped items")
     assert client.models == []
     assert await run_steps(db, later) == [(StepKind.ITEMS, StepStatus.SKIPPED)]
+
+
+async def test_a_job_whose_worker_stopped_is_queued_again_and_redoes_its_step(db, seeded):
+    run = await worker_run(db, seeded)
+    db.add(RunStep(run_id=run.id, kind=StepKind.ITEMS, status=StepStatus.RUNNING))
+    run.heartbeat_at = datetime.now(UTC) - 2 * tracking.STALE_AFTER
+    await db.flush()
+
+    await worker.recover_stale_runs(db)
+    await db.refresh(run)
+    assert run.status == RunStatus.QUEUED
+    assert await run_steps(db, run) == [(StepKind.ITEMS, StepStatus.INTERRUPTED)]
+    # Interrupted is not failed: no cooldown, so the job queued again does the step.
+    assert await worker.recent_failure(db, seeded.entity_id, StepKind.ITEMS) is None
+    run.status = RunStatus.RUNNING
+    await db.flush()
+    assert await worker.analyze_items(db, WorkerClient(), run) == []
+    assert (StepKind.ITEMS, StepStatus.SUCCEEDED) in await run_steps(db, run)
+
+
+async def test_a_job_whose_worker_keeps_stopping_is_failed_after_its_attempts(db, seeded):
+    run = await worker_run(db, seeded)
+    run.attempts = worker.MAX_RUN_ATTEMPTS
+    run.heartbeat_at = datetime.now(UTC) - 2 * tracking.STALE_AFTER
+    await db.flush()
+
+    await worker.recover_stale_runs(db)
+    await db.refresh(run)
+    assert run.status == RunStatus.FAILED
+    assert f"stopped {worker.MAX_RUN_ATTEMPTS} times" in run.error
+
+
+async def test_a_claim_counts_an_attempt(db, seeded):
+    # The claim takes the oldest queued run in the database: set any others aside (rolled back).
+    await db.execute(update(AnalysisRun).where(AnalysisRun.status == RunStatus.QUEUED).values(status=RunStatus.FAILED))
+    run = AnalysisRun(entity_id=seeded.entity_id, type=RunType.ANALYZE, status=RunStatus.QUEUED)
+    db.add(run)
+    await db.flush()
+    claimed = await worker.claim_next_run(db)
+    assert claimed is not None and claimed.id == run.id
+    await db.refresh(run)
+    assert run.status == RunStatus.RUNNING and run.attempts == 1
 
 
 

@@ -34,7 +34,7 @@ function describeStep(step: Step): string {
   }
 }
 
-const STATUS_MARK = { running: "●", succeeded: "✓", failed: "✕", skipped: "–" } as const;
+const STATUS_MARK = { running: "●", succeeded: "✓", failed: "✕", skipped: "–", interrupted: "↻" } as const;
 
 /** Shows a queued or running analysis, which step it is on, and a failed run's error. */
 export function RunBanner({ run }: { run: RunDetail | null }) {

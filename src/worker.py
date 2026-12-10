@@ -81,6 +81,10 @@ logger = logging.getLogger("worker")
 
 POLL_SECONDS = 5
 FAILED_STEP_COOLDOWN = timedelta(hours=1)
+# Claims of one run. Its worker stopping is no failure of the job, so the job is queued again and
+# its interrupted step redone at once; but a job that stops its worker every time (out of memory,
+# say) must not go round forever, paying for model work each time.
+MAX_RUN_ATTEMPTS = 3
 
 
 class JobFailed(Exception):
@@ -110,6 +114,7 @@ async def claim_next_run(db: AsyncSession) -> AnalysisRun | None:
         return None
     now = datetime.now(UTC)
     run.status = RunStatus.RUNNING
+    run.attempts += 1  # safe as a read and write: the row is locked
     run.started_at = now
     run.heartbeat_at = func.now()  # the database's clock, like every beat and the stale check
     try:
@@ -145,22 +150,28 @@ async def recover_stale_runs(db: AsyncSession) -> int:
         )
     )
     for run in stale:
+        # Interrupted, not failed: the step did nothing wrong, so the job queued again must not sit
+        # out the failure cooldown (recent_failure) and skip it.
         await db.execute(
             update(RunStep)
             .where(RunStep.run_id == run.id, RunStep.status == StepStatus.RUNNING)
-            .values(status=StepStatus.FAILED, error="The worker stopped.", completed_at=now)
+            .values(status=StepStatus.INTERRUPTED, error="The worker stopped.", completed_at=now)
         )
         has_waiting_run = await db.scalar(
             select(exists().where(AnalysisRun.entity_id == run.entity_id, AnalysisRun.status == RunStatus.QUEUED))
         )
-        if run.type == RunType.ANALYZE and not has_waiting_run:
+        if run.type == RunType.ANALYZE and not has_waiting_run and run.attempts < MAX_RUN_ATTEMPTS:
             run.status = RunStatus.QUEUED
             run.started_at = None
             run.heartbeat_at = None
             logger.warning("Run %s lost its worker; queued again.", run.id)
         else:
             run.status = RunStatus.FAILED
-            run.error = "The worker stopped before the run finished."
+            run.error = (
+                f"The worker stopped {run.attempts} times during this run, so it was not queued again."
+                if run.type == RunType.ANALYZE and run.attempts >= MAX_RUN_ATTEMPTS
+                else "The worker stopped before the run finished."
+            )
             run.completed_at = now
             logger.warning("Run %s lost its worker; marked failed.", run.id)
     await db.commit()
@@ -168,7 +179,11 @@ async def recover_stale_runs(db: AsyncSession) -> int:
 
 
 async def recent_failure(db: AsyncSession, entity_id: int, kind: StepKind) -> RunStep | None:
-    """The entity's latest step of this kind, if it failed less than the cooldown ago."""
+    """The entity's latest step of this kind, if it failed less than the cooldown ago.
+
+    Only steps that finished on their own count: a step interrupted by a stopped worker is passed
+    over, so the step before it decides.
+    """
     latest = await db.scalar(
         select(RunStep)
         .join(AnalysisRun, AnalysisRun.id == RunStep.run_id)
