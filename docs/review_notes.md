@@ -127,9 +127,27 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   outage fails classification halfway, the untagged reviews stay untagged until the owner uploads
   new reviews. The database knows which reviews are unclassified (no `review_themes` rows), but the
   API doesn't say: an entity with themes shows as analyzed, its shares are of the classified reviews
-  only, and only the run banner says the last analysis failed. Add an "Analyze again" action (an
-  endpoint that queues a run, within the daily run limit) and report the unclassified count with the
-  entity.
+  only, and only the run banner says the last analysis failed. The ratings summary
+  (`rating_stats.rating_summary`) and the entity's `review_count` count every review, so they
+  disagree with the theme list meanwhile. Decided: don't delete unclassified reviews automatically
+  (most failures are temporary, reviews wait on purpose under 125 or while a job is queued, and a
+  deletion would race with a newer upload's reviews). Instead:
+  - **Automatic retry with a hard limit:** a job that ends with work left (a step failed or skipped,
+    reviews untagged) queues a follow-up run that can't be claimed before the cooldown ends (a
+    `not_before` column that `claim_next_run` respects), chained at most a few times.
+  - **"Analyze again":** an endpoint that queues a run, within the daily run limit.
+  - **Show it:** the unclassified count with the entity ("120 of 1,000 reviews not analyzed yet").
+  - **Open (the owner doesn't want reviews in an entity unclassified):** once the retries are spent,
+    let the owner choose per import: analyze again, or remove that import's unclassified reviews.
+    Removal is the owner's act, so it can't race with an upload; and/or make every count (ratings,
+    `review_count`) read classified reviews only, with the rest shown as pending.
+- **`routers/runs.py` (before deploying):** `run.error` and `step.error` hold raw exception text
+  (`"Unexpected error: ..."`, `"classify failed: ..."`): a SQLAlchemy error includes its SQL and
+  parameters, which can hold review text, and an Anthropic error its request ID. Runs of public
+  entities are readable by every signed-in user. Keep the full error for us (the log, or a column
+  the API doesn't return) and return a short, safe message.
+- **`routers/runs.py`:** `GET .../runs` has `limit` (default 20, at most 100) but no `offset`, so
+  runs older than the latest 100 can't be listed. Add `offset`.
 - **`worker.py` (`attempt`):** a skipped step's reason is stored in `error`; it belongs in `notes`.
 - **`worker.py` (`analyze`):** when a job fails, the notes of the steps before the failure (such as
   a failed embed) are lost: they're a local list, and the exception skips the `return`.

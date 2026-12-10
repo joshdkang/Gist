@@ -72,10 +72,10 @@ See it run:
 - The worker tests in `tests/test_items.py`.
 
 Answer:
-- [ ] What does `FOR UPDATE SKIP LOCKED` give?
-- [ ] How does a stopped worker's job get back into the queue?
-- [ ] Why is "never discovered" read from the saved discover step, not from the themes?
-- [ ] Why is a failed step skipped for an hour?
+- [x] What does `FOR UPDATE SKIP LOCKED` give?
+- [x] How does a stopped worker's job get back into the queue?
+- [x] Why is "never discovered" read from the saved discover step, not from the themes?
+- [x] Why is a failed step skipped for an hour?
 
 Review for: the order of the steps in `analyze`; two workers at once (never tried); a job interrupted
 part way.
