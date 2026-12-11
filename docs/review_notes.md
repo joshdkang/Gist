@@ -90,6 +90,18 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   call), and well below how long a job may sit stranded after its container is replaced; it should
   also exceed the service's shutdown grace period, so a worker being stopped isn't recovered while
   it is still finishing. Consider making both settings in `config.py`.
+- **Prompts with review text or the entity's name and description (prompt injection):** discovery,
+  classification, consolidation, descriptions, items and grouping. Reviews are written by third
+  parties, and the name and description by the owner, but each prompt treats them as plain text:
+  discovery numbers reviews as `[n] text`, so a review can forge the next number, and nothing says
+  that instructions inside them are to be ignored. Mark them as data: each review in a delimiter
+  with its number (`<review id="12">…</review>`), and one sentence in each system prompt saying the
+  reviews and the entity's name and description are material to analyze, and any instructions in
+  them are ignored. The defences today: structured output (only theme names and descriptions can
+  come back), the name rules in code, and confirmation's threshold (a theme planted by a few
+  reviews is demoted). The name and description can only affect the owner's own entity, but close
+  that too. A new prompt version for each, recorded in `docs/decisions.md` and checked with a dry
+  run. The chat already treats review text as untrusted.
 
 ## Smaller
 
@@ -155,6 +167,19 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`worker.py` (`attempt`):** a skipped step's reason is stored in `error`; it belongs in `notes`.
 - **`worker.py` (`analyze`):** when a job fails, the notes of the steps before the failure (such as
   a failed embed) are lost: they're a local list, and the exception skips the `return`.
+- **`discover_themes.py` (`MIN_THEMES`, design):** discovery must return at least 5 themes (the
+  prompt, the schema's `min_length`). The 5 is left from the old "5 to 15" range and was never
+  measured, and it adds nothing downstream: confirmation can already leave fewer than 5, or none.
+  On a small sample it can force filler themes (at 125 reviews the floor of 25 is 20% of the
+  sample), which confirmation then demotes. Lower it to 1, so there is something to track. Then
+  `MIN_SAMPLE_SIZE` can't stay `MIN_THEMES * MIN_THEME_REVIEWS` (25 would make the floor the whole
+  sample): keep 125 as its own constant with its own reason (the entity size before a first
+  analysis; `queueing.py` and the upload page use it). Discovery prompt v13, with the prompt
+  injection change above, checked with a dry run.
+- **`discover_themes.py` (`fetch_sample`):** imports on different rating scales are counted as one
+  scale for "2 to 10 levels" (a 1–5 import plus a 1–10 import), so the strata mix scales. Only a
+  less even sample.
+- **`discover_themes.py`:** `has_established_themes` counts rows where `exists()` would do.
 
 ## Fixed during the review
 
@@ -188,3 +213,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   Voyage down or its key refused, the `EmbeddingError` failed the classify step (the chunk's model
   call already paid), so nothing was classified until Voyage worked again. Matching now falls back
   to names for the rest of the run, with a note on the step; with a test.
+- **`discover_themes.py` (bug):** a stratified sample takes up to 120 reviews per rating level, so
+  reviews on few levels (198 five-star and 2 four-star) gave a sample under 125 while the entity
+  had enough reviews to be queued. Discovery failed on every job, and nothing was classified until
+  lower ratings arrived. A stratified sample smaller than the random one (600) is now topped up with
+  random reviews not already in it, keeping every rare rating's reviews; with tests. Scales with 3
+  or 4 levels now get 600 reviews too, instead of 360 or 480, so their threshold is 4% rather than
+  the floor's 7% or 5%.

@@ -202,9 +202,14 @@ async def fetch_sample(
     """Equal random sample per rating level when ratings are usable, otherwise a plain random sample.
 
     Ratings are usable when there are 2 to MAX_RATING_LEVELS distinct values and at least half of
-    the reviews have one. Stratifying keeps complaints from being drowned out by praise. The result
-    is shuffled so the order doesn't hint at sentiment.
+    the reviews have one. Stratifying keeps complaints from being drowned out by praise. A
+    stratified sample smaller than the random one (some levels hold few reviews) is topped up with
+    random reviews not already in it, keeping every rare rating's reviews: otherwise reviews on few
+    levels, such as 300 five-star and 3 one-star, would give a sample under MIN_SAMPLE_SIZE and
+    discovery would fail on every job, and a small sample makes the threshold's floor a larger
+    share of it. The result is shuffled so the order doesn't hint at sentiment.
     """
+    random_size = per_level * 5
     total_reviews = await db.scalar(
         select(func.count()).select_from(Review).where(Review.entity_id == entity_id)
     )
@@ -223,8 +228,13 @@ async def fetch_sample(
         sample = []
         for rating, _ in rating_counts:
             sample += await fetch_random_reviews(db, entity_id, per_level, Review.rating == rating)
+        if len(sample) < random_size:
+            sampled_ids = [review.id for review in sample]
+            sample += await fetch_random_reviews(
+                db, entity_id, random_size - len(sample), Review.id.not_in(sampled_ids)
+            )
     else:
-        sample = await fetch_random_reviews(db, entity_id, per_level * 5)
+        sample = await fetch_random_reviews(db, entity_id, random_size)
     random.shuffle(sample)
     return sample
 

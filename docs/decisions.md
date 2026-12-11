@@ -3378,3 +3378,16 @@ they hold. Migration `d2f8a4c6e913` changes them:
 
 The run banner's step names also lacked the embed, items and group-items steps, which showed as
 "undefined" while running; they're added.
+
+### Discovery's sample topped up when the rating levels run short (2026-12-10)
+
+A stratified sample takes up to 120 reviews from each rating level, so an entity whose reviews sit
+on few levels (198 five-star and 2 four-star) got a sample under the 125 discovery needs, although
+its review count had already queued the job. Discovery failed on every job, and nothing was
+classified until lower ratings arrived. A stratified sample smaller than the random sample (600) is
+now topped up with random reviews not already in it. Every review of a rare rating stays in, and
+the common ratings fill the rest, as a random sample would. A scale with 3 or 4 levels gets 600
+reviews too, instead of 360 or 480, so the prompt's threshold is 4% of the sample as for 5-star
+scales, rather than the floor of 25 being 7% or 5% of it. A 5-star entity with 120 reviews at
+every level fills 600 already and is unchanged; one with a sparse level now gets a few random
+reviews more.
