@@ -96,10 +96,10 @@ See it run (costs a few cents): `python classify_reviews.py 11 --limit 20 --dry-
 reviews without saving and writes a report to read.
 
 Answer:
-- [ ] How is the output's structure guaranteed (the schema, then `model_validate_json`)?
-- [ ] How does a new title become a candidate, or reuse one?
-- [ ] What happens to a review the model returns invalid twice?
-- [ ] Why are discovered themes provisional, and what demotes one?
+- [x] How is the output's structure guaranteed (the schema, then `model_validate_json`)?
+- [x] How does a new title become a candidate, or reuse one?
+- [x] What happens to a review the model returns invalid twice?
+- [x] Why are discovered themes provisional, and what demotes one?
 
 Review for: review text steering the model (prompt injection); partial saves when a chunk fails; the
 4% and 25-review threshold applied the same way everywhere.

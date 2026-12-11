@@ -191,6 +191,16 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   scale for "2 to 10 levels" (a 1–5 import plus a 1–10 import), so the strata mix scales. Only a
   less even sample.
 - **`discover_themes.py`:** `has_established_themes` counts rows where `exists()` would do.
+- **`confirm_themes.py` and the frontend (all themes demoted):** confirmation can demote every
+  discovered theme (the worker expects it), but `theme_count` counts established themes and the
+  frontend reads 0 as "not analyzed yet": the entity list says so, the All reviews and comparison
+  pages show the "not analyzed" panel, and the chat button is hidden, although every review is
+  classified and the candidates hold the tags. Base "analyzed" on a saved discovery or classified
+  reviews, and say "no theme is raised by 4% of reviews yet" with the candidates.
+- **Thresholds (design, to record in `docs/decisions.md`):** confirmation's and promotion's
+  denominator is every review with a tag, so reviews with no topic (`general` only: "Great app!")
+  and code fallbacks count. On an entity with many one-line reviews a theme must reach 4% of
+  them all. Consistent with the theme list's shares; state it as a decision.
 
 ## Fixed during the review
 
