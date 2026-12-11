@@ -92,7 +92,7 @@ Read:
 - [confirm_themes.py](../src/confirm_themes.py)
 - The discovery and classification prompt versions in `docs/decisions.md`: why each rule exists.
 
-See it run (costs a few cents): `python classify_reviews.py 11 --limit 20 --dry-run` classifies 20
+See it run (costs a few cents): `python classify_reviews.py 11 --limit 20 --dry-run --include-processed` (every Cochon review is already tagged, so without it nothing is sent) classifies 20
 reviews without saving and writes a report to read.
 
 Answer:

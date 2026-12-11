@@ -29,7 +29,7 @@ import json
 import re
 import sys
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -57,6 +57,7 @@ from models import (
     ThemeEmbedding,
     ThemeKind,
 )
+from theme_stats import combine_sentiments
 from tracking import begin_step
 
 # A new title reuses the candidate whose name is closest in meaning when the cosine similarity of
@@ -315,26 +316,34 @@ def clean_assignments(
 ) -> list[Assignment] | None:
     """Valid, distinct assignments, with `general` dropped when real themes are present.
 
-    Returns None if nothing valid is left.
+    A theme or title given twice is kept once, with its sentiments combined (positive and negative
+    make mixed), as the read side combines a review's tags under one theme. Returns None if nothing
+    valid is left.
     """
     allowed_ids = {theme.id for theme in themes.all_themes}
-    seen_ids: set[int] = set()
-    seen_titles: set[str] = set()
-    cleaned: list[Assignment] = []
+    by_key: dict[int | str, Assignment] = {}  # theme ID, or a new title's normalized form
     for assignment in assignments:
         if assignment.theme_id is not None:
-            if assignment.theme_id in allowed_ids and assignment.theme_id not in seen_ids:
-                seen_ids.add(assignment.theme_id)
-                cleaned.append(Assignment(assignment.theme_id, assignment.sentiment))
+            if assignment.theme_id not in allowed_ids:
+                continue
+            key, new = assignment.theme_id, Assignment(assignment.theme_id, assignment.sentiment)
         elif assignment.new_theme_title:
             title = " ".join(assignment.new_theme_title.split())
-            key = normalize_title(title)
-            if is_valid_title(title) and key not in seen_titles:
-                seen_titles.add(key)
-                cleaned.append(Assignment(None, assignment.sentiment, title))
+            if not is_valid_title(title):
+                continue
+            key, new = normalize_title(title), Assignment(None, assignment.sentiment, title)
+        else:
+            continue
+        by_key[key] = with_sentiment_of(by_key[key], new) if key in by_key else new
+    cleaned = list(by_key.values())
     if len(cleaned) > 1:
         cleaned = [item for item in cleaned if item.theme_id != themes.general.id]
     return cleaned or None
+
+
+def with_sentiment_of(kept: Assignment, other: Assignment) -> Assignment:
+    """`kept`, with `other`'s sentiment combined into its own."""
+    return replace(kept, sentiment=combine_sentiments([kept.sentiment, other.sentiment]))
 
 
 async def classify_chunk(
@@ -537,13 +546,18 @@ def unit_rows(vectors) -> np.ndarray:
 
 
 async def resolve_review(review: ClassifiedReview, resolver: ThemeResolver) -> ClassifiedReview:
-    """Replace the review's new titles with theme IDs, creating candidates as needed."""
+    """Replace the review's new titles with theme IDs, creating candidates as needed.
+
+    Two assignments can land on one theme (a title naming a theme also given by ID, or two titles
+    matching one candidate); their sentiments are combined.
+    """
     resolved: dict[int, Assignment] = {}
     for assignment in review.assignments:
         theme_id = assignment.theme_id
         if theme_id is None:
             theme_id = await resolver.resolve(assignment.new_title)
-        resolved.setdefault(theme_id, Assignment(theme_id, assignment.sentiment))
+        new = Assignment(theme_id, assignment.sentiment)
+        resolved[theme_id] = with_sentiment_of(resolved[theme_id], new) if theme_id in resolved else new
     return ClassifiedReview(review.review_id, review.text, list(resolved.values()), review.fallback)
 
 

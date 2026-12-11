@@ -132,6 +132,17 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`classify_reviews.py` (retry):** an answer cut off at the output limit leaves every review in
   the chunk pending, so the retry sends the same 20 reviews with the same limit, is usually cut off
   the same way, and all 20 fall back to `general`. Retry a cut-off chunk in halves.
+- **`classify_reviews.py` (fallbacks are never retried):** a review that code assigned to `general`
+  (no valid answer after the retry) has a `review_themes` row, so it counts as classified and no
+  later run takes it again. A whole cut-off chunk stays in `general` for good. They can be found:
+  `general` with a null sentiment is the only null sentiment. Include them in the automatic retry
+  of unfinished work (below), deleting the fallback row before classifying them again.
+- **`classify_reviews.py` (cost, prompt caching):** the system prompt (rules and the theme list) is
+  the same for every chunk of a run and isn't cached. Measured on Cochon (dry run 4622): about
+  2,800 of a chunk's 9,800 input tokens, against 7,600 output tokens, so output (mostly thinking)
+  is most of the cost and caching would save a small share. Check Haiku's minimum cacheable length
+  (the prompt may be under it until the theme list grows) before adding a `cache_control`
+  breakpoint; the thinking budget (`effort`) is the larger lever.
 
 - **Runs (`queueing.py`, `worker.py`, the frontend): unfinished work is neither retried nor shown.**
   A failed run is never retried, and a step skipped during the cooldown waits for the next job, but
@@ -220,3 +231,8 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   random reviews not already in it, keeping every rare rating's reviews; with tests. Scales with 3
   or 4 levels now get 600 reviews too, instead of 360 or 480, so their threshold is 4% rather than
   the floor's 7% or 5%.
+- **`classify_reviews.py` (bug):** when one review's assignments landed on one theme twice (the
+  model repeating a theme, two titles matching one candidate by name or meaning, or a title naming
+  a theme also given by ID), the first sentiment was kept and the second dropped, so "great pork
+  belly" and "too salty pork belly" under one theme was saved as positive. `clean_assignments` and
+  `resolve_review` now combine them with `combine_sentiments`, as the read side does; with tests.
