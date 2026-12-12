@@ -221,6 +221,31 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   candidates, 13k output). Candidates past the cap are the rarest; they stay unmerged and are
   shown when the list shrinks. To try after the review (paid runs): a cap of about 500, or
   consolidating a long list in batches, scored on the duplicate pairs left.
+- **`describe_themes.py` (`refine_description`, partial embeddings):** with embeddings configured,
+  the evidence is `typical_review_ids`, which returns only embedded reviews and is not topped up
+  from the rest. If some of a theme's reviews have no vector (a failed embed step, which the worker
+  notes and carries past), Sonnet can see far fewer than 40 reviews. Rare, since the worker embeds
+  before it classifies. Fix: fill up to 40 with random tagged reviews that have no vector.
+- **`describe_themes.py` (nit):** `if summary:` relies on a dataclass always being truthy; it
+  should be `if summary is not None:`.
+- **`describe_themes.py` (design, sentiment wording in descriptions):** both prompts ask for a
+  description "whether they praise it or complain about it", so descriptions carry sentiment
+  words: on Cochon 10 of 25 established themes and 50 described candidates. It adds nothing (the
+  classification prompt already says a theme takes a review whatever its sentiment), costs tokens
+  in every classification prompt, and lets lopsided or verdict wording through ("Reviews praising
+  or noting the use of local and seasonal ingredients", "whether it was a standout or a letdown"),
+  which can lead the classifier to miss reviews of the other sentiment. What is useful is the list
+  of aspects that often follows ("flavor, crunch, doneness"). Fix after the review: ask for the
+  topic and the aspects reviews discuss with no sentiment words; record it in `docs/decisions.md`,
+  check on the development sets, and re-refine the existing descriptions (paid).
+- **`consolidate_themes.py` and `worker.py` (a failed refine is never retried):**
+  `refine_description` runs only for the themes promoted in that call. If it gives nothing usable
+  (or raises), the theme keeps its first description, written by Haiku from names only, for good,
+  and that is what every later classification prompt shows. The script prints `refine_failed`;
+  the worker's `promote_step` notes only what was promoted, so a failure there is invisible. The
+  only remedy is `describe_themes.py <entity> --refine NAME` by hand. Fix: note `refine_failed`
+  (with `not_promoted_without_description`, above) in the step's notes, and retry established
+  themes never refined (needs a marker such as `themes.refined_in_run_id`).
 
 ## Fixed during the review
 
@@ -272,3 +297,9 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   and consolidation waited an hour to make the same choice. Checked on Cochon (rolled back) with
   "Smoked ham hock". A group may now not take any other theme's name, so the retry renames it; the
   same check applies to `--from-report`. With tests.
+- **`describe_themes.py` (bug):** `EXCLUSION_PATTERN` matched `except\w*` and `non-\w+`, so a
+  refined description with "exceptional" or "non-technical" (stored on the Fire Tablet's "Ease of
+  use and setup") was refused, Sonnet was told it had used an exclusion, and two such answers left
+  the theme on its first description. It now matches whole words ("except", "excepting") and allows
+  "non-" adjectives, which name what a theme covers; with tests. The module docstring no longer
+  says the description states "where it stops".

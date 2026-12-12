@@ -11,7 +11,8 @@ runs it after merging and before promotion (a candidate needs a real description
 
 When a candidate is promoted to an established theme, refine_description rewrites its description
 from evidence instead: its most typical reviews (representative.py) and the neighbouring themes, so it states its scope
-and where it stops. That is the description the classifier will use to decide what belongs.
+in the items the reviews actually name, and leaves out items that belong to a neighbour. It says only what the theme
+covers, never what it excludes. That is the description the classifier will use to decide what belongs.
 
 Usage (from src/):
     python describe_themes.py <entity_id> [--model M]
@@ -208,8 +209,10 @@ above. Do not mention reviews, numbers, or counts."""
 
 
 # A description says what a theme covers, never what it leaves out or how it differs from another.
+# Whole words only: "except" and "excepting" are exclusions, "exceptional" is not, and a "non-" adjective
+# ("non-alcoholic drinks") names what is covered, so it is allowed.
 EXCLUSION_PATTERN = re.compile(
-    r"\b(exclud\w*|except\w*|other than|apart from|separate from|rather than|not including)\b|\bnon-\w+",
+    r"\b(exclud\w*|except|excepting|other than|apart from|separate from|rather than|not including)\b",
     re.IGNORECASE,
 )
 

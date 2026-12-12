@@ -6,6 +6,7 @@ import pytest
 
 from classify_reviews import is_valid_title, normalize_title
 from consolidate_themes import promote_min_reviews
+from describe_themes import mentions_exclusion
 from discover_themes import check_theme_names
 from ingestion import (
     BinaryScale,
@@ -78,6 +79,21 @@ def test_good_titles_are_valid(title):
 @pytest.mark.parametrize("title", ["", "Other dishes", "Miscellaneous", "General", "x" * 81])
 def test_empty_residual_reserved_and_long_titles_are_discarded(title):
     assert not is_valid_title(title)
+
+
+@pytest.mark.parametrize(
+    ("description", "phrase"),
+    [
+        ("Cocktails and spirits, excluding wine.", "excluding"),
+        ("Every dessert except the pies.", "except"),
+        ("Pork dishes rather than seafood.", "rather than"),
+        ("Reviews of the exceptional gumbo and its roux.", None),
+        ("Non-alcoholic drinks and mocktails.", None),
+        ("Setup for non-technical users.", None),
+    ],
+)
+def test_refined_descriptions_may_not_say_what_a_theme_excludes(description, phrase):
+    assert mentions_exclusion(description) == phrase
 
 
 def test_discovery_rejects_repeated_reserved_and_leftover_names():
