@@ -246,6 +246,27 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   only remedy is `describe_themes.py <entity> --refine NAME` by hand. Fix: note `refine_failed`
   (with `not_promoted_without_description`, above) in the step's notes, and retry established
   themes never refined (needs a marker such as `themes.refined_in_run_id`).
+- **`extract_items.py` (a theme left out of an answer is done for good):** when the model answers
+  for a review but leaves out one of its themes, `extract_chunk` takes it as no items and
+  `save_extracted` writes its `item_extractions` row, so the pair is never asked again. The step's
+  notes count these, but a theme left out is not a theme that names nothing. Fix: leave a missing
+  theme's pair without a row (pending), or ask for the missing pairs in the same retry as the
+  reviews left out.
+- **`extract_items.py` (a review that always fails is retried on every job):** a review with no
+  valid answer after the retry stays pending, and the step still succeeds, so no cooldown applies:
+  every later `analyze` job finds `has_pending` and sends it again. Small and bounded by the jobs,
+  but endless. Fix: count attempts per pair, and mark a pair done (as failed) after a few.
+- **`extract_items.py` and `consolidate_themes.py` (undoing a merge after items):** a review's
+  items are saved under the root of its theme at the time, and its pair is done through that root.
+  Undoing the merge makes the candidate its own root again, so its reviews are due for extraction
+  again (paid), while their items stay under the old root, counted in its items though those
+  reviews no longer raise it (item counts don't check that a review raises the theme). Checked on
+  Cochon (rolled back): unmerging "Crawfish pie" from "Meat pies" made 110 reviews pending again and
+  left 110 reviews in "Meat pies"' items without raising it (0 before). Fix with the undo note
+  above: undo could also move the items (or delete the run's `review_items` and extraction rows for
+  those reviews), or item counts could keep only reviews that raise the theme.
+- **`extract_items.py` (nit):** in `fetch_pending`, `if review_ids is None:` followed by
+  `if review_ids is not None:` is one if/else.
 
 ## Fixed during the review
 
