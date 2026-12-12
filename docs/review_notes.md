@@ -201,6 +201,26 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   denominator is every review with a tag, so reviews with no topic (`general` only: "Great app!")
   and code fallbacks count. On an entity with many one-line reviews a theme must reach 4% of
   them all. Consistent with the theme list's shares; state it as a decision.
+- **`consolidate_themes.py` and `group_items.py` (undo isn't exact):** applying a group re-points
+  anything already merged into a member straight at the new root (one level deep), without
+  recording where it pointed. Undo then restores the member but leaves its earlier children on the
+  other root. Checked on Cochon (rolled back): "Head cheese" (9 merged children) merged into "Meat
+  pies" and undone left all 9 on "Meat pies". It happens whenever a later consolidation merges an
+  earlier group's root, and the docstrings call undo exact for the latest run. Fix: store the
+  replaced parent when re-pointing (a nullable column per table, restored by undo), or record the
+  re-pointings with the step.
+- **`worker.py` (`promote_step`):** a candidate kept from promotion because it still has the
+  placeholder description (`not_promoted_without_description`) is printed by the script but not
+  written to the worker step's notes.
+- **`consolidate_themes.py` (`MAX_CANDIDATES_SHOWN`, 1,500, too high for good grouping):** the cap
+  keeps one request within the answer's limit (16,000 output tokens, thinking included); without
+  it a long list fails outright after paying for the attempt. But a list near the cap already
+  groups worse: Cochon's run 1535 showed 1,500 candidates (59k input, 28k output tokens over at
+  least two attempts) and left plain duplicates apart ("Pig head" and "Pig's head"; 27 pairs at
+  0.97 similarity or more), against none on entities with 126 to 527 candidates (run 486: 266
+  candidates, 13k output). Candidates past the cap are the rarest; they stay unmerged and are
+  shown when the list shrinks. To try after the review (paid runs): a cap of about 500, or
+  consolidating a long list in batches, scored on the duplicate pairs left.
 
 ## Fixed during the review
 
@@ -246,3 +266,9 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   a theme also given by ID), the first sentiment was kept and the second dropped, so "great pork
   belly" and "too salty pork belly" under one theme was saved as positive. `clean_assignments` and
   `resolve_review` now combine them with `combine_sentiments`, as the read side does; with tests.
+- **`consolidate_themes.py` (bug):** `validate_result` knew only the unmerged candidates shown and
+  the established themes, so a group named like a merged candidate (or a candidate not shown) passed,
+  and creating its candidate broke the unique theme name: the Sonnet call was paid, the step failed,
+  and consolidation waited an hour to make the same choice. Checked on Cochon (rolled back) with
+  "Smoked ham hock". A group may now not take any other theme's name, so the retry renames it; the
+  same check applies to `--from-report`. With tests.

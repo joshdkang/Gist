@@ -296,16 +296,24 @@ def build_prompt(
     )
 
 
+async def entity_theme_names(db: AsyncSession, entity_id: int) -> set[str]:
+    """Every theme name of the entity, lower case: established, general, and candidates merged or not."""
+    return {name.lower() for name in await db.scalars(select(Theme.name).where(Theme.entity_id == entity_id))}
+
+
 def validate_result(
-    result: ConsolidationResult, candidates: list[CandidateInfo], established_names: set[str]
+    result: ConsolidationResult, candidates: list[CandidateInfo], entity_names: set[str]
 ) -> None:
     """Check the answer against the actual candidates. Raises ValueError with a message to send back.
 
     A group named like a candidate that is not among its members takes that candidate in: the same
-    name means the same theme.
+    name means the same theme. A group may not take the name of any other theme of the entity
+    (`entity_names`): an established theme, `general`, a merged candidate, or a candidate not shown.
+    Theme names are unique per entity, so creating the group's candidate under that name would fail.
     """
     by_id = {candidate.id: candidate for candidate in candidates}
     by_name = {candidate.name.lower(): candidate for candidate in candidates}
+    taken_names = entity_names - set(by_name)
     unknown = [i for group in result.groups for i in group.member_ids if i not in by_id]
     unknown += [item.id for item in result.standalone if item.id not in by_id]
     if unknown:
@@ -315,8 +323,11 @@ def validate_result(
         raise ValueError("A candidate in a group must not also be in standalone.")
     for group in result.groups:
         name = group.name.strip().lower()
-        if name in established_names:
-            raise ValueError(f"The group name '{group.name}' is already used by an established theme.")
+        if name in taken_names:
+            raise ValueError(
+                f"The group name '{group.name}' is already used by another theme (an established theme or "
+                "a candidate merged earlier). Use a member's name or another name."
+            )
         same_name = by_name.get(name)
         if same_name and same_name.id not in group.member_ids:
             if same_name.id in grouped:
@@ -332,10 +343,10 @@ async def request_consolidation(
     candidates: list[CandidateInfo],
     promote_reviews: int,
     usage: discover.TokenUsage,
+    entity_names: set[str],
 ) -> ConsolidationResult:
-    """Ask for groups, retrying once if the answer is invalid."""
+    """Ask for groups, retrying once if the answer is invalid (see validate_result for entity_names)."""
     system_prompt = build_prompt(entity, established, candidates, promote_reviews)
-    established_names = {t.name.lower() for t in established}
     last_error = None
 
     for _ in range(discover.MAX_ATTEMPTS):
@@ -358,7 +369,7 @@ async def request_consolidation(
                 raise ValueError(f"No complete answer (stop reason: {response.stop_reason}).")
             answer = next(block.text for block in response.content if block.type == "text")
             result = ConsolidationResult.model_validate_json(answer)
-            validate_result(result, candidates, established_names)
+            validate_result(result, candidates, entity_names)
             return result
         except (ValidationError, ValueError, StopIteration) as error:
             last_error = str(error)
@@ -412,7 +423,8 @@ async def run_consolidation(
             raise RuntimeError("Fewer than two candidates have tags; nothing to consolidate.")
         candidates = candidates[:MAX_CANDIDATES_SHOWN]
         result = await request_consolidation(
-            client, entity, established, candidates, promote_min_reviews(classified_reviews), usage
+            client, entity, established, candidates, promote_min_reviews(classified_reviews), usage,
+            await entity_theme_names(db, entity_id),
         )
     except Exception as error:
         await tracked.fail(db, error, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens)
@@ -709,10 +721,7 @@ async def apply_report(report_path: Path, promote: bool) -> None:
         if already:
             raise SystemExit(f"Run {run_id} has already been applied.")
         candidates = await list_candidates(db, entity_id)
-        established = await db.scalars(
-            select(Theme.name).where(Theme.entity_id == entity_id, Theme.kind != ThemeKind.CANDIDATE)
-        )
-        validate_result(result, candidates, {name.lower() for name in established})
+        validate_result(result, candidates, await entity_theme_names(db, entity_id))
         summary = await apply_consolidation(db, run_id, result)
         await describe_and_promote(
             db, AsyncAnthropic(api_key=settings.anthropic_api_key), entity_id, summary, promote
