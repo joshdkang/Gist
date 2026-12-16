@@ -267,6 +267,26 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   those reviews), or item counts could keep only reviews that raise the theme.
 - **`extract_items.py` (nit):** in `fetch_pending`, `if review_ids is None:` followed by
   `if review_ids is not None:` is one if/else.
+- **`group_items.py` (a regrouping can leave two restating roots):** `check_grouping` allows one
+  restating group per answer but doesn't require it to include a name already marked. If a later
+  grouping marks a new group ("employees", "team") without the marked root ("staff"), both roots
+  carry the mark, and the items endpoint takes only the first as `theme_itself` and ranks the other
+  as an ordinary item. No theme has two today (checked; two groupings applied so far), but the
+  worker's regrouping after `MIN_NEW_NAMES` makes it possible. Fix: `check_grouping` requires the
+  restating group to hold every marked name, or `apply_id_groups` merges a new restating group into
+  the marked root.
+- **`group_items.py` (undo makes the themes due again, design):** `undo_grouping` clears
+  `grouped_in_run_id`, so every name of those themes is "never grouped" and `themes_due` takes them
+  whatever the worker's `MIN_NEW_NAMES`: the next `analyze` job regroups them with Sonnet, perhaps
+  differently. Right after a bad prompt; wrong if the undo meant "keep these names apart". Decide
+  which undo means, and for the second keep `grouped_in_run_id` (or a do-not-regroup mark).
+- **`group_items.py` (`apply_report` doesn't check the entity):** the report's theme ids are not
+  checked against the report's entity, so a hand-edited report could change another entity's items
+  under this entity's run. Script only. Fix: refuse a theme whose entity is not `entity_id`.
+- **`extract_items.py` and `describe_themes.py` (`stop_reason` not checked):** `group_items.py`
+  refuses an answer cut off by `max_tokens` with a clear message; `extract_chunk` and
+  `describe_chunk` let it fail as a `ValidationError`, which ends the same way but says less. Check
+  `stop_reason` there too.
 
 ## Fixed during the review
 
