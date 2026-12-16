@@ -118,9 +118,9 @@ See it run:
 - `tests/test_items.py` and `tests/test_embeddings.py`.
 
 Answer:
-- [ ] Why is a merge a pointer (`merged_into_id`), never a move? How is one undone?
-- [ ] What does `restates_theme` do to item counts?
-- [ ] What happens to an analysis when Voyage can't be reached?
+- [x] Why is a merge a pointer (`merged_into_id`), never a move? How is one undone?
+- [x] What does `restates_theme` do to item counts?
+- [x] What happens to an analysis when Voyage can't be reached?
 
 Review for: merges staying one level deep; a grouping report applied after its names changed.
 

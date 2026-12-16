@@ -287,6 +287,27 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   refuses an answer cut off by `max_tokens` with a clear message; `extract_chunk` and
   `describe_chunk` let it fail as a `ValidationError`, which ends the same way but says less. Check
   `stop_reason` there too.
+- **`embeddings.py` (a user request can wait minutes when Voyage is down):** `request` retries the
+  same way for the worker and for a live request: 5 attempts with waits of 2+4+8+16 s, each with a
+  10 s connect and 60 s read timeout. Before `EmbeddingError` lets a caller fall back, a search by
+  meaning, a theme page in relevance order or a chat answer waits about 30 s (refused at once),
+  80 s (connect timeouts) or 5.5 minutes (no response). Fix: a smaller budget for `embed_query`
+  (2 attempts, a 5 s timeout), passed to `request`; the worker keeps the patient one.
+- **`embeddings.py` (`Retry-After` ignored):** a 429 is retried after fixed waits (2 to 16 s), which
+  may be shorter than Voyage asks, so a rate-limited backfill can spend its 5 attempts early. Fix:
+  sleep for `Retry-After` when the response gives it.
+- **`embeddings.py` (a short answer would pass unnoticed):** `zip` stops at the shorter list, so if
+  Voyage returned fewer vectors than inputs, `embed_documents` would leave `[]` in place (failing
+  at insert with an unclear pgvector error) and `embed_missing_reviews` would store fewer rows than
+  it reports. Unlikely; a length check in `request` would make it a clear `EmbeddingError`.
+- **`embed_reviews.py` and `worker.py` (an embed that fails part-way loses its spend):**
+  `embed_missing` returns its tokens only when it finishes, so if a later chunk fails, the chunks
+  already committed (and paid) are recorded as a failed step with 0 tokens. Fix: count tokens into
+  a usage object as each chunk finishes (as `extract_items` does with `TokenUsage`) and pass it to
+  `fail`.
+- **`embed_reviews.py` (one entity's failure stops the rest):** with `--public` (or several IDs) an
+  exception leaves the loop, so later entities aren't tried. Fair when Voyage is down, not for a
+  problem with one entity. Fix: catch per entity, print it, carry on, and exit non-zero at the end.
 
 ## Fixed during the review
 
