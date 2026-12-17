@@ -320,6 +320,17 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   `combined_sentiment` (SQL, a `case` over `bool_or` flags) must agree. `test_logic.py` tests the
   Python one; the SQL one is tested only through one merged candidate (positive and negative giving
   mixed). Fix: a test that runs every combination of sentiments through both and compares them.
+- **`routers/themes.py` (`list_themes`, nit: ties have no defined order):** the themes query has no
+  `ORDER BY` and the sort key is `(-recent_count, -review_count)`, so themes with equal counts come
+  back in whatever order Postgres returns them, which can differ between requests; the chat's
+  `list_themes` tool sorts by count only and inherits it. `changes` and `ratings` already break ties
+  by name. Fix: add the name to the key.
+- **`routers/themes.py` (nit: filters before `get_theme`):** in the theme endpoints (items, item
+  trend, reviews, trend) `review_search` runs before the theme is checked, so in meaning mode a
+  request for a theme that doesn't exist still pays for a Voyage call, and a bad filter with a bad
+  theme id is a 422 rather than a 404. Fix: call `get_theme` first.
+- **`routers/themes.py` (nit):** `list_themes`' docstring says twice that the recent window ends at
+  the entity's latest review.
 
 ## Fixed during the review
 
