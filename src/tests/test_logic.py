@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from pydantic import TypeAdapter, ValidationError
 
 from classify_reviews import is_valid_title, normalize_title
 from consolidate_themes import promote_min_reviews
@@ -12,6 +13,7 @@ from ingestion import (
     BinaryScale,
     LabelScale,
     NumericScale,
+    RatingScale,
     compute_content_hash,
     normalize_text,
     parse_date,
@@ -51,6 +53,29 @@ def test_numeric_ratings_must_be_on_the_scale():
     # Spreadsheets export these; NaN raised on the comparison with the scale and failed the upload.
     for not_a_number in ("NaN", "nan", "sNaN", "Infinity", "-inf"):
         assert parse_rating(not_a_number, scale) is None
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"type": "numeric", "min": 5, "max": 1}',       # reversed: every rating would be dropped
+        '{"type": "numeric", "min": 3, "max": 3}',
+        '{"type": "numeric", "min": 0, "max": 1e999}',   # JSON parsing makes this inf
+        '{"type": "numeric", "min": 0, "max": Infinity}',
+        '{"type": "numeric", "min": NaN, "max": 5}',
+        '{"type": "labels", "labels": ["Good", "good"]}',  # labels are matched ignoring case
+        '{"type": "labels", "labels": ["Good", " "]}',
+    ],
+)
+def test_scales_that_make_no_sense_are_refused(raw):
+    with pytest.raises(ValidationError):
+        TypeAdapter(RatingScale).validate_json(raw)
+
+
+def test_sensible_scales_are_accepted():
+    adapter = TypeAdapter(RatingScale)
+    assert adapter.validate_json('{"type": "numeric", "min": 0, "max": 0.5}') == NumericScale(min=0, max=0.5)
+    assert adapter.validate_json('{"type": "labels", "labels": ["Bad", "OK"]}').labels == ["Bad", "OK"]
 
 
 def test_binary_and_label_ratings():

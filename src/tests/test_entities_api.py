@@ -172,6 +172,11 @@ async def test_bad_mappings_and_files_are_rejected_and_insert_nothing(call, uplo
     response = await upload(entity_id, csv_bytes(5), scale=None)
     assert response.status_code == 422 and "rating_scale is required" in response.json()["detail"]
     assert (await upload(entity_id, csv_bytes(5), scale=json.dumps({"type": "stars"}))).status_code == 422
+    # Postgres's jsonb can't store an infinite number, so this was a 500.
+    response = await upload(entity_id, csv_bytes(5), scale='{"type": "numeric", "min": 1, "max": 1e999}')
+    assert response.status_code == 422 and "rating_scale" in response.json()["detail"]
+    response = await upload(entity_id, csv_bytes(5), scale=json.dumps({"type": "numeric", "min": 5, "max": 1}))
+    assert response.status_code == 422 and "min must be below max" in response.json()["detail"]
     response = await upload(entity_id, csv_bytes(5), mapping=json.dumps({"text": "body", "rating": "stars"}))
     assert response.status_code == 422 and "body" in response.json()["detail"]
     response = await upload(entity_id, "review\n\xe9\n".encode("latin-1"), mapping=json.dumps({"text": "review"}), scale=None)

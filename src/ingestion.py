@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 from collections.abc import Iterable, Mapping
 from typing import Annotated, Any, Literal, TextIO
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,10 +24,20 @@ FALSE_VALUES = {"0", "false", "no", "n", "negative", "down", "-"}
 
 
 class NumericScale(BaseModel):
-    """Ratings are numbers between min and max, such as 1-5 stars."""
+    """Ratings are numbers between min and max, such as 1-5 stars. Both ends are finite (JSON
+    parsing accepts 1e999 and NaN, which jsonb can't store) and min is below max (otherwise every
+    rating would be dropped as off the scale)."""
+    model_config = ConfigDict(allow_inf_nan=False)
+
     type: Literal["numeric"] = "numeric"
     min: float
     max: float
+
+    @model_validator(mode="after")
+    def check_order(self) -> "NumericScale":
+        if self.min >= self.max:
+            raise ValueError("min must be below max")
+        return self
 
 
 class BinaryScale(BaseModel):
@@ -36,9 +46,20 @@ class BinaryScale(BaseModel):
 
 
 class LabelScale(BaseModel):
-    """Ratings are ordered labels, lowest first. Stored as the label's index."""
+    """Ratings are ordered labels, lowest first. Stored as the label's index. Labels are matched
+    ignoring case, so they must differ by more than case, and none may be blank."""
     type: Literal["labels"] = "labels"
     labels: list[str] = Field(min_length=2)
+
+    @field_validator("labels")
+    @classmethod
+    def check_labels(cls, labels: list[str]) -> list[str]:
+        if any(not label.strip() for label in labels):
+            raise ValueError("labels can't be blank")
+        lowered = [label.lower() for label in labels]
+        if len(set(lowered)) != len(lowered):
+            raise ValueError("labels must be distinct (ignoring case)")
+        return labels
 
 
 RatingScale = Annotated[NumericScale | BinaryScale | LabelScale, Field(discriminator="type")]

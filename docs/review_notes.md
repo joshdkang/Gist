@@ -331,6 +331,17 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   theme id is a 422 rather than a 404. Fix: call `get_theme` first.
 - **`routers/themes.py` (nit):** `list_themes`' docstring says twice that the recent window ends at
   the entity's latest review.
+- **Ratings (design: one rating scale per entity):** each import declares its own scale, so an
+  entity can mix 1–5 stars with 0–10 scores, and the code carries that everywhere: `on_scale` in
+  every rating filter, one summary per scale in `rating_summary`, the choice of scale in ratings by
+  theme (`summary.scales[0]` by default), the chat's and exports' scale parameters, and the mixed
+  strata in discovery (see `fetch_sample` above). Allow one: the entity's first upload with ratings
+  fixes its scale, and an upload declaring another is a 422. Then `on_scale` and the per-scale
+  handling can go.
+- **`rating_stats.py` (`bucket_ranges`, design: half-star buckets):** a whole-number scale gets one
+  bar per level, so 4.5 counts under 4 and can't be chosen on its own. A scale that declares a step
+  (`{"min": 1, "max": 5, "step": 0.5}`) could get one bucket per step (9 for half stars, within
+  `MAX_LEVELS`); counting and filtering would follow, since both use `bucket_ranges`.
 
 ## Fixed during the review
 
@@ -388,3 +399,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   the theme on its first description. It now matches whole words ("except", "excepting") and allows
   "non-" adjectives, which name what a theme covers; with tests. The module docstring no longer
   says the description states "where it stops".
+- **`ingestion.py` (bug, rating scales):** an upload accepted scales that make no sense. A reversed
+  numeric scale (`min` 5, `max` 1) was stored and every rating dropped as off it, with no warning; an
+  infinite or NaN end (`1e999`, `Infinity` and `NaN` all parse as JSON) failed when Postgres's
+  `jsonb` refused it, so the upload was a 500; repeated labels (matched ignoring case) made buckets
+  the filter can't tell apart. `NumericScale` now refuses non-finite numbers (`allow_inf_nan=False`)
+  and `min >= max`, and `LabelScale` blank or repeated labels, so the upload is a 422 naming the
+  problem; with tests. Every stored scale still parses.
