@@ -308,6 +308,18 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`embed_reviews.py` (one entity's failure stops the rest):** with `--public` (or several IDs) an
   exception leaves the loop, so later entities aren't tried. Fair when Voyage is down, not for a
   problem with one entity. Fix: catch per entity, print it, carry on, and exit non-zero at the end.
+- **`theme_stats.py` and `database.py` (periods depend on the session's time zone):** `review_date`
+  is `timestamptz`, and `date_trunc` on one cuts in the database session's time zone. That is UTC
+  today (the server's default), matching ingestion's "assume UTC", but a database set to a local
+  zone would move reviews near midnight into neighbouring weeks, months or years, in the trends,
+  the period filter and the comparison alike. Fix: set it in code, with
+  `connect_args={"server_settings": {"timezone": "UTC"}}` on the engine.
+- **`theme_stats.py` (dead code):** `theme_sentiment_counts` (with `since` and `until`) has no
+  callers; `theme_sentiment_counts_by` replaced it. Remove it and its mention in `CLAUDE.md`.
+- **`theme_stats.py` (two copies of the sentiment rule):** `combine_sentiments` (Python) and
+  `combined_sentiment` (SQL, a `case` over `bool_or` flags) must agree. `test_logic.py` tests the
+  Python one; the SQL one is tested only through one merged candidate (positive and negative giving
+  mixed). Fix: a test that runs every combination of sentiments through both and compares them.
 
 ## Fixed during the review
 
