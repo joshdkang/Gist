@@ -121,10 +121,10 @@ async def review_search(
         vector = await embedder.embed_query(query.strip())
     except EmbeddingError:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Search by meaning is unavailable; try again shortly.")
-    close = await meaning_filter(db, entity_id, embedder.model, vector)
-    if close is None:
+    close_in_meaning = await meaning_filter(db, entity_id, embedder.model, vector)
+    if close_in_meaning is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "This entity's reviews aren't indexed for search by meaning yet. Search by words, or try again after its next analysis.",
         )
-    return or_(words, close)
+    return or_(words, close_in_meaning)
