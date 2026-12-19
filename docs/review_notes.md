@@ -342,6 +342,11 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   bar per level, so 4.5 counts under 4 and can't be chosen on its own. A scale that declares a step
   (`{"min": 1, "max": 5, "step": 0.5}`) could get one bucket per step (9 for half stars, within
   `MAX_LEVELS`); counting and filtering would follow, since both use `bucket_ranges`.
+- **`significance.py` (`fisher_exact_p`, nit: input not checked):** a count outside its total gives
+  a quietly wrong answer: `fisher_exact_p(-1, 5, 3, 5)` returns 0.444 (the negative index wraps to
+  the end of the list), and hits above the total raise `IndexError`. The callers' counts are
+  consistent today (a theme's reviews are a subset of the period's). Fix: raise `ValueError` unless
+  `0 <= hits <= total` on both sides.
 
 ## Fixed during the review
 
