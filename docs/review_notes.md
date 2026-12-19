@@ -347,6 +347,16 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   the end of the list), and hits above the total raise `IndexError`. The callers' counts are
   consistent today (a theme's reviews are a subset of the period's). Fix: raise `ValueError` unless
   `0 <= hits <= total` on both sides.
+- **`representative.py` (efficiency, if the page feels slow):** each relevance page recomputes
+  everything: the ranking of every review of the theme (twice, since the `pools` CTE runs again in
+  the pairs query), the pairs, and past the pools the rest query. 0.45 s for the pools on Cochon's
+  largest theme (Waitstaff service, 2,468 reviews), 0.84 s for a page past them. The result is
+  deterministic, so the pools could be cached briefly per theme, filters and model, or the first two
+  queries combined.
+- **`representative.py` (nit: the mix is of embedded reviews):** `counts` comes through the inner
+  join with `ReviewEmbedding`, so while some of a theme's reviews await embedding the interleaving
+  follows the embedded reviews' sentiment mix, not the theme's. It corrects itself once the worker
+  embeds them.
 
 ## Fixed during the review
 
