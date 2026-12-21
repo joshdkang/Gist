@@ -300,8 +300,8 @@ async def review_facets(
     # A chosen theme's mentions by sentiment: the rating, period and search, and with "all" the other themes.
     sentiments_of: dict[int, Counter] = {}
     for theme_id in filters.themes:
-        others = [other for other in filters.themes if other != theme_id]
-        condition = both(base, per_review.c.theme_id == theme_id, filters.theme_condition(others) if match == Match.ALL else None)
+        other_themes = [other for other in filters.themes if other != theme_id]
+        condition = both(base, per_review.c.theme_id == theme_id, filters.theme_condition(other_themes) if match == Match.ALL else None)
         rows = await db.execute(
             select(combined, func.count()).select_from(per_review).join(Review, Review.id == per_review.c.review_id)
             .where(condition).group_by(combined)
