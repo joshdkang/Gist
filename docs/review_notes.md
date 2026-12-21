@@ -337,7 +337,8 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   theme (`summary.scales[0]` by default), the chat's and exports' scale parameters, and the mixed
   strata in discovery (see `fetch_sample` above). Allow one: the entity's first upload with ratings
   fixes its scale, and an upload declaring another is a 422. Then `on_scale` and the per-scale
-  handling can go.
+  handling can go. It also settles the All reviews page's `highest` and `lowest` sorts, which order
+  by the raw number and today would put an 8 of 10 above a 5 of 5.
 - **`rating_stats.py` (`bucket_ranges`, design: half-star buckets):** a whole-number scale gets one
   bar per level, so 4.5 counts under 4 and can't be chosen on its own. A scale that declares a step
   (`{"min": 1, "max": 5, "step": 0.5}`) could get one bucket per step (9 for half stars, within
@@ -357,6 +358,19 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   join with `ReviewEmbedding`, so while some of a theme's reviews await embedding the interleaving
   follows the embedded reviews' sentiment mix, not the theme's. It corrects itself once the worker
   embeds them.
+- **`routers/reviews.py` (`review_facets` takes 4–6 s with `match=all`):** on Cochon, 3 themes
+  chosen under `all` took 4.55 s and 5 took 6.14 s (0.6–1.2 s with `any`). Of the 11 queries, the
+  theme counts and the overall sentiment took 1.1 s each; the rest about 0.12–0.4 s each, mostly the
+  round trip. Each chosen theme is a `raises` subquery that groups all of the entity's tags again
+  (`per_review`), and under `all` the counts, ratings, periods and overall sentiment each repeat
+  them; `sentiments_of` adds a query per chosen theme. Fix: find the theme selection's review ids
+  once (as `meaning_filter` does) and pass `IN (ids)`; give `raises` a plain subquery without the
+  grouping when no sentiments are chosen; under `any`, one `sentiments_of` query grouped by theme and
+  sentiment.
+- **`routers/reviews.py` (`resolve_themes`, nit: a selection can narrow):** a root chosen with any
+  sentiment (`[]`) and a member of it chosen with `negative` become the root with `[negative]`:
+  the union should stay `[]` (any) when either side is. The UI offers only roots, but a chat
+  citation or a typed URL can carry a member's id.
 
 ## Fixed during the review
 
