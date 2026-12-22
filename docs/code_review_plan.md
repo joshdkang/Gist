@@ -143,10 +143,10 @@ See it run:
 - A number on a theme's page against its endpoint's response in the browser's network tab.
 
 Answer:
-- [ ] How does a review raising two merged candidates count once, and with which sentiment?
-- [ ] Why Fisher's exact test, and why the Benjamini-Hochberg correction?
-- [ ] How does search by meaning choose its cutoff?
-- [ ] Why does every export call the JSON endpoint instead of counting again?
+- [x] How does a review raising two merged candidates count once, and with which sentiment?
+- [x] Why Fisher's exact test, and why the Benjamini-Hochberg correction?
+- [x] How does search by meaning choose its cutoff?
+- [x] Why does every export call the JSON endpoint instead of counting again?
 
 Review for: filters combining correctly (ratings, periods, search, item); queries per request; formula
 escaping in the CSVs.

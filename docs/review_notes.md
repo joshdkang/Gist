@@ -376,6 +376,13 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   negative share is rounded to 2 decimals before the change is taken, so `negative_change_pts` can be
   0.01 off the exact difference; the share change is taken from the exact values. Fix: subtract the
   exact shares, then round.
+- **`routers/exports.py` and `database.py` (the stream's session isn't tested):** the reviews export's
+  `body()` runs after the endpoint returns and keeps using the `get_db` session. That works because
+  a `yield` dependency's cleanup runs after the response (the default `scope="request"`, FastAPI
+  0.118 on; 0.106 to 0.117 closed it before the response and would break the stream). The tests
+  override `get_db` with their own session, so a FastAPI upgrade that changed this would pass them.
+  Fix: a test that streams the reviews export through the real `get_db` (or declare
+  `Depends(get_db, scope="request")` on the export so the reliance is explicit).
 
 ## Fixed during the review
 
