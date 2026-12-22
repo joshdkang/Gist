@@ -338,7 +338,8 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   strata in discovery (see `fetch_sample` above). Allow one: the entity's first upload with ratings
   fixes its scale, and an upload declaring another is a 422. Then `on_scale` and the per-scale
   handling can go. It also settles the All reviews page's `highest` and `lowest` sorts, which order
-  by the raw number and today would put an 8 of 10 above a 5 of 5.
+  by the raw number and today would put an 8 of 10 above a 5 of 5, and `routers/ratings.py`'s
+  ratings summary (one per scale) becomes a single summary.
 - **`rating_stats.py` (`bucket_ranges`, design: half-star buckets):** a whole-number scale gets one
   bar per level, so 4.5 counts under 4 and can't be chosen on its own. A scale that declares a step
   (`{"min": 1, "max": 5, "step": 0.5}`) could get one bucket per step (9 for half stars, within
@@ -371,6 +372,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   sentiment (`[]`) and a member of it chosen with `negative` become the root with `[negative]`:
   the union should stay `[]` (any) when either side is. The UI offers only roots, but a chat
   citation or a typed URL can carry a member's id.
+- **`routers/exports.py` (`export_changes`, nit: change from rounded values):** each period's
+  negative share is rounded to 2 decimals before the change is taken, so `negative_change_pts` can be
+  0.01 off the exact difference; the share change is taken from the exact values. Fix: subtract the
+  exact shares, then round.
 
 ## Fixed during the review
 
