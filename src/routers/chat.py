@@ -126,6 +126,25 @@ async def check_limits(db: AsyncSession, user: User) -> None:
         )
 
 
+async def remove_conversations(db: AsyncSession, condition) -> None:
+    """Hides the conversations matching `condition` and removes their messages' text, citations,
+    tool calls and feedback comments. The rows stay, with their times and cost, because the limits
+    are counted from them. Used when a conversation is deleted and when its entity is (the foreign
+    key then sets `entity_id` to null instead of deleting the rows)."""
+    conversation_ids = select(ChatConversation.id).where(condition)
+    await db.execute(
+        update(ChatMessage).where(ChatMessage.conversation_id.in_(conversation_ids)).values(
+            content="", cited_review_ids=[], tool_calls=[], error=None, feedback_comment=None,
+            draft=None, verification=None,
+        )
+    )
+    await db.execute(
+        update(ChatConversation)
+        .where(condition, ChatConversation.deleted_at.is_(None))
+        .values(deleted_at=func.now())
+    )
+
+
 # --- reading ------------------------------------------------------------------------------------
 
 async def citations_for(db: AsyncSession, entity_id: int, review_ids: list[int]) -> dict[int, ChatCitation]:
@@ -213,13 +232,7 @@ async def delete_conversation(
     """Deletes the conversation: it is no longer shown, and its messages' text is removed. The rows
     stay, with their times and cost, so its questions and spend still count toward the limits."""
     conversation = await get_conversation(db, entity, user, conversation_id)
-    conversation.deleted_at = func.now()
-    await db.execute(
-        update(ChatMessage).where(ChatMessage.conversation_id == conversation.id).values(
-            content="", cited_review_ids=[], tool_calls=[], error=None, feedback_comment=None,
-            draft=None, verification=None,
-        )
-    )
+    await remove_conversations(db, ChatConversation.id == conversation.id)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

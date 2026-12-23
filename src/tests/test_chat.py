@@ -565,6 +565,30 @@ async def test_deleting_a_conversation_removes_its_text_but_not_its_count_or_cos
     assert (await ask(call, seeded.entity_id)).status_code == 429   # the deleted question still counts
 
 
+async def test_deleting_the_entity_keeps_its_questions_and_cost(call, db, seeded, chat_setup, monkeypatch):
+    # Asking on an empty entity of one's own and deleting it must not give the questions or spend back.
+    chat_setup(ScriptedClient([text("An answer.")]))
+    monkeypatch.setattr(config.settings, "chat_questions_per_user_per_day", 1)
+    entity_id = (await call("POST", "/entities", json={"name": "Throwaway"})).json()["id"]
+    assert (await ask(call, entity_id)).status_code == 200
+    conversation_id = await db.scalar(select(ChatConversation.id).where(ChatConversation.entity_id == entity_id))
+    answer = await db.scalar(select(ChatMessage).where(
+        ChatMessage.conversation_id == conversation_id, ChatMessage.role == ChatRole.ASSISTANT))
+    answer.cost_usd = Decimal("0.25")
+    await db.commit()
+    from routers.chat import spend_today
+    spent = await spend_today(db)
+
+    assert (await call("DELETE", f"/entities/{entity_id}")).status_code == 204
+    db.expire_all()
+    conversation = await db.get(ChatConversation, conversation_id)
+    assert conversation.entity_id is None and conversation.deleted_at is not None
+    messages = (await db.scalars(select(ChatMessage).where(ChatMessage.conversation_id == conversation_id))).all()
+    assert len(messages) == 2 and all(message.content == "" for message in messages)
+    assert await spend_today(db) == spent
+    assert (await ask(call, seeded.entity_id)).status_code == 429
+
+
 async def test_a_blank_or_long_question_is_refused(call, seeded, chat_setup):
     chat_setup(ScriptedClient())
     assert (await ask(call, seeded.entity_id, "   ")).status_code == 422

@@ -10,8 +10,9 @@ from auth import get_current_user
 from config import settings
 from database import get_db
 from entities import create_entity
-from models import AnalysisRun, Entity, Import, Review, RunStatus, Theme, ThemeKind, User
+from models import AnalysisRun, ChatConversation, Entity, Import, Review, RunStatus, Theme, ThemeKind, User
 from queueing import ACTIVE_STATUSES, is_analysis_run
+from routers.chat import remove_conversations
 from routers.runs import run_detail
 from schemas import EntityCreate, EntityDetail, EntityListItem, EntityOut, EntityUpdate
 
@@ -164,7 +165,9 @@ async def update(
 
 @router.delete("/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete(entity: Entity = Depends(get_owned_entity), db: AsyncSession = Depends(get_db)):
-    """Delete the entity. Its imports, reviews, themes, and runs go with it (foreign keys cascade)."""
+    """Delete the entity. Its imports, reviews, themes, and runs go with it (foreign keys cascade).
+    Its chat conversations are removed as a conversation delete removes them, keeping the rows
+    (with a null entity) because the chat limits are counted from them."""
     active_run = await db.scalar(
         select(AnalysisRun.id)
         .where(AnalysisRun.entity_id == entity.id, AnalysisRun.status.in_(ACTIVE_STATUSES))
@@ -174,6 +177,7 @@ async def delete(entity: Entity = Depends(get_owned_entity), db: AsyncSession = 
         raise HTTPException(
             status.HTTP_409_CONFLICT, "An analysis is queued or running for this entity. Try again when it finishes."
         )
+    await remove_conversations(db, ChatConversation.entity_id == entity.id)
     await db.delete(entity)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

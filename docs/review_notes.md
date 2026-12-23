@@ -376,13 +376,26 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   negative share is rounded to 2 decimals before the change is taken, so `negative_change_pts` can be
   0.01 off the exact difference; the share change is taken from the exact values. Fix: subtract the
   exact shares, then round.
-- **`routers/exports.py` and `database.py` (the stream's session isn't tested):** the reviews export's
-  `body()` runs after the endpoint returns and keeps using the `get_db` session. That works because
-  a `yield` dependency's cleanup runs after the response (the default `scope="request"`, FastAPI
-  0.118 on; 0.106 to 0.117 closed it before the response and would break the stream). The tests
-  override `get_db` with their own session, so a FastAPI upgrade that changed this would pass them.
-  Fix: a test that streams the reviews export through the real `get_db` (or declare
-  `Depends(get_db, scope="request")` on the export so the reliance is explicit).
+- **`routers/exports.py`, `routers/chat.py` and `database.py` (the stream's session isn't tested):**
+  the reviews export's `body()` and the chat's `events()` run after their endpoint returns and keep
+  using the `get_db` session (the chat saves its answer with it). That works because a `yield`
+  dependency's cleanup runs after the response (the default `scope="request"`, FastAPI 0.118 on;
+  0.106 to 0.117 closed it before the response and would break both streams). The tests override
+  `get_db` with their own session, so a FastAPI upgrade that changed this would pass them. Fix: a
+  test that streams each through the real `get_db` (or declare `Depends(get_db, scope="request")` on
+  both so the reliance is explicit).
+- **`routers/chat.py` (the limits can be overrun by requests at the same time):** the question count
+  is read before the question is saved, so two questions sent together at 9 both pass and the user
+  ends on 11; and an answer's cost is saved only when it ends, so answers still being written count
+  as $0 toward the spend ceiling, which can be overshot by the answers in flight times their cost.
+  Bounded, and fine at this scale. Fix if wanted: a per-user advisory lock around the check and the
+  save of the question, and an estimated cost saved when the answer starts, replaced when it ends.
+- **`routers/chat.py` (nit, a bug is saved as "interrupted"):** `events` catches `BaseException` so
+  a cancelled stream (the browser went away) still saves its answer, but an unexpected error in
+  `answer_question` (a `KeyError`, say) takes the same path: it is saved as interrupted, "The answer
+  was cut off", and the stream stops without an `error` event, so the user sees what looks like a
+  dropped connection. Fix: catch `Exception` as failed with an `error` event, and keep
+  `BaseException` for cancellation.
 
 ## Fixed during the review
 
@@ -447,3 +460,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   the filter can't tell apart. `NumericScale` now refuses non-finite numbers (`allow_inf_nan=False`)
   and `min >= max`, and `LabelScale` blank or repeated labels, so the upload is a 422 naming the
   problem; with tests. Every stored scale still parses.
+- **`routers/chat.py` and `routers/entities.py` (bug, the chat limits):** deleting a conversation
+  keeps its rows because the limits are counted from them, but deleting an entity cascaded to its
+  conversations and messages. A user could create an empty entity, ask their 10 questions, delete
+  it and ask 10 more, without end, and the spend deleted with it came off the global ceiling too.
+  The entity delete now removes its conversations' text as a conversation delete does
+  (`remove_conversations`, shared by both), and the foreign key sets `entity_id` to null instead of
+  deleting the rows (migration `b2d6f8a3c917`); with a test.
