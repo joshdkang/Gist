@@ -339,7 +339,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   fixes its scale, and an upload declaring another is a 422. Then `on_scale` and the per-scale
   handling can go. It also settles the All reviews page's `highest` and `lowest` sorts, which order
   by the raw number and today would put an 8 of 10 above a 5 of 5, and `routers/ratings.py`'s
-  ratings summary (one per scale) becomes a single summary.
+  ratings summary (one per scale) becomes a single summary. In `chat.py`, `build_context` picks
+  `ratings.scales[0]` as the main scale for the overview and `ToolContext.rating_scale`, and
+  `describe_page` drops a screen's rating filter unless its scale equals that one; both become the
+  entity's one scale, and the screen's `rating_scale` can go from `ChatPage`.
 - **`rating_stats.py` (`bucket_ranges`, design: half-star buckets):** a whole-number scale gets one
   bar per level, so 4.5 counts under 4 and can't be chosen on its own. A scale that declares a step
   (`{"min": 1, "max": 5, "step": 0.5}`) could get one bucket per step (9 for half stars, within
@@ -396,6 +399,30 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   was cut off", and the stream stops without an `error` event, so the user sees what looks like a
   dropped connection. Fix: catch `Exception` as failed with an `error` event, and keep
   `BaseException` for cancellation.
+- **`chat.py` (`check_and_correct`, the check's and a failed correction's cost go uncounted):**
+  when the check times out, `wait_for` cancels the Haiku request, so its outcome has 0 tokens and
+  `cost_usd` 0 though the request may have been billed in full; a correction that fails mid-stream
+  never reaches `record.add_usage`, so its Sonnet tokens are lost too. The spend ceiling undercounts
+  by those (small: a check is about a tenth of a cent), the same kind of lower bound as an
+  interrupted answer. Fix if wanted: record an estimate (the check's input size times its price) on
+  a timeout, and add the correction's usage in a `finally`.
+- **`chat.py` (nit, a bug in `code_findings` loses the answer):** it runs outside the `try` in
+  `check_and_correct`, so an exception in the code checks (some odd draft) propagates to the
+  router's `BaseException` path: saved as interrupted, nothing shown, against the check's promise
+  never to cost the user the answer. Fix: catch `Exception` around it as around the model check,
+  note it, and go on with no code findings.
+- **`chat.py` and `verify_answer.py` (nit, a model missing from `PRICES`):** `AnswerRecord.cost` and
+  `CheckOutcome.cost` index their price tables by model, so setting `chat_model` or
+  `chat_verify_model` in `.env` to a model not in the table raises `KeyError` in `save()`, after the
+  answer has streamed, and every answer is lost. Fix: check both settings against the tables when
+  the settings load. (The prices themselves match Anthropic's pricing page: Sonnet 5.5 cache reads
+  are 0.05x input, $0.10.)
+- **`chat.py` (observation, text from reviews in the system prompt):** tool results are framed as
+  data (rule 3, `leave_out`, the eval's planted review), but the overview in the system prompt holds
+  theme and candidate names and descriptions, which models wrote from review text. The risk is low:
+  an injected title must come out of classification and be raised by 10 reviews before a candidate
+  is listed, and descriptions are written from names and snippets, so one review can't place text
+  there. Worth a sentence in `docs/decisions.md` rather than a change.
 
 ## Fixed during the review
 
