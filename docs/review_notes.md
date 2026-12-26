@@ -342,7 +342,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   ratings summary (one per scale) becomes a single summary. In `chat.py`, `build_context` picks
   `ratings.scales[0]` as the main scale for the overview and `ToolContext.rating_scale`, and
   `describe_page` drops a screen's rating filter unless its scale equals that one; both become the
-  entity's one scale, and the screen's `rating_scale` can go from `ChatPage`.
+  entity's one scale, and the screen's `rating_scale` can go from `ChatPage`. In `chat_tools.py`,
+  `rating_filter_args` always filters on `context.rating_scale`, `run_theme_ratings` asks for the
+  default scale (`rating_scale=None`), and `run_count_reviews` looks for the main scale among
+  `facets.ratings.scales`; all three use the entity's scale directly.
 - **`rating_stats.py` (`bucket_ranges`, design: half-star buckets):** a whole-number scale gets one
   bar per level, so 4.5 counts under 4 and can't be chosen on its own. A scale that declares a step
   (`{"min": 1, "max": 5, "step": 0.5}`) could get one bucket per step (9 for half stars, within
@@ -423,6 +426,19 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   an injected title must come out of classification and be raised by 10 reviews before a candidate
   is listed, and descriptions are written from names and snippets, so one review can't place text
   there. Worth a sentence in `docs/decisions.md` rather than a change.
+- **`chat_tools.py` (`run_theme_reviews`, nit: "most typical first" when it isn't):** with
+  `order=relevance`, `list_theme_reviews` falls back to newest first when there's no Voyage key,
+  Voyage can't be reached, or none of the theme's reviews are embedded yet
+  (`routers/themes.py`). The tool's result still says `"order": "most typical of the theme first"`,
+  and prompt rule 2 has the model describe them that way, so on such an entity the 6 newest reviews
+  are presented as the theme's typical ones. Fix: have the endpoint report the order it used, and
+  set the tool's `order` from it.
+- **`chat_tools.py` (`run_search_reviews`, nit: `leave_out` with `offset` repeats a review):** the
+  endpoint's `offset` counts the left-out reviews, but the model's next `offset` doesn't. Page 1
+  (offset 0, limit 6, one left-out review among the results) fetches positions 0–6 and returns 6 of
+  them, ending with position 6; page 2 at offset 6 starts at position 6 again. The model rarely pages
+  and the cost is one duplicate. Fix: add the number of left-out reviews before the offset to it, or
+  say in the field's description that `leave_out` and `offset` don't combine.
 
 ## Fixed during the review
 
