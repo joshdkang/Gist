@@ -605,12 +605,19 @@ def item_row(item) -> dict[str, Any]:
 
 
 def ordered_items(items: list[Any], order: "ItemOrder") -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """The items to list in the order asked for, and what was left out. Every item when a theme has
-    up to ALL_ITEMS_UP_TO; otherwise those two or more reviews name (most named once only: Cocktails and
-    drinks has 402 items, 283 of them named once, about 16,000 tokens in all), with how many were
-    named once. Ranked by a share, only items MIN_ITEM_REVIEWS_FOR_SHARE reviews name, since a share
-    of a few reviews ranks chance first (Waitstaff service's top negative shares were 9 and 11 reviews,
-    all negative), each with that share. Ties go to the item more reviews name."""
+    """The items to list, in the order asked for, and a count of those left out.
+
+    Which items are listed depends on the order:
+    - By a share (negative_share and the like): only items at least MIN_ITEM_REVIEWS_FOR_SHARE
+      reviews name. A share of a few reviews is mostly chance: an item named once, negatively, is
+      100% negative and would top the list. (On Waitstaff service, the top negative shares came from
+      items of 9 and 11 reviews, all negative.) Each row also gives that share.
+    - By a count, with up to ALL_ITEMS_UP_TO items: every item.
+    - By a count, with more: only items two or more reviews name, to keep the result short.
+      Cocktails and drinks has 402 items, 283 of them named once; all of them would take about
+      16,000 tokens.
+
+    Ties go to the item more reviews name, then by name, so the order is the same every time."""
     left_out: dict[str, Any] = {}
     by_share = order.value.endswith("_share")
     if by_share:
