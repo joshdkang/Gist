@@ -413,7 +413,11 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   `check_and_correct`, so an exception in the code checks (some odd draft) propagates to the
   router's `BaseException` path: saved as interrupted, nothing shown, against the check's promise
   never to cost the user the answer. Fix: catch `Exception` around it as around the model check,
-  note it, and go on with no code findings.
+  note it, and go on with no code findings. In `answer_checks.py`, `code_findings` runs the seven
+  checks in turn with no `try` either, and they are regexes over unusual text and walks over JSON
+  that assume shapes (`counted_sets` reads `theme["name"]`), so one check's exception loses every
+  check's findings. Better still: a `try` per check there, recording which check failed and going
+  on with the rest.
 - **`chat.py` and `verify_answer.py` (nit, a model missing from `PRICES`):** `AnswerRecord.cost` and
   `CheckOutcome.cost` index their price tables by model, so setting `chat_model` or
   `chat_verify_model` in `.env` to a model not in the table raises `KeyError` in `save()`, after the
@@ -454,6 +458,16 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   substring, so a quote of a few words ("fell to 13%") matches and the correction has to find the
   sentence around it. Harmless so far; worth a minimum length or a whole-sentence match only if
   corrections start changing the wrong sentence.
+- **`answer_checks.py` (`self_corrections`, nit: an apology is flagged):** `\bsorry\b` matches
+  "Sorry, I can only answer questions about this restaurant's reviews.", which an off-topic question
+  invites. No saved eval answer says "sorry" yet; if one did, it would cost a correction request,
+  which should keep the sentence. It breaks the module's rule of checks with no known false flags.
+  Fix: drop `sorry`, or match it only before a correction ("sorry, I meant", "sorry, that should").
+- **`answer_checks.py` (tests, for session 8):** these checks now run before every answer is shown,
+  but are tested only through `test_evals.py`. Each docstring names the eval answer behind its rule
+  and the false flags it avoids (v19's "7 of the 8 still praise the food", "significant after
+  correction for testing every theme"); check there's a passing and a flagged case for each check,
+  those false flags included.
 
 ## Fixed during the review
 
