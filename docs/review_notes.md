@@ -468,6 +468,20 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   and the false flags it avoids (v19's "7 of the 8 still praise the food", "significant after
   correction for testing every theme"); check there's a passing and a flagged case for each check,
   those false flags included.
+- **`chat.py` (prompt) and `answer_checks.py` (`misread_years`): a trend's figures without their
+  interval:** nothing in the prompt asks the model to say what period a trend's figures are for, and
+  an answer should: "Negative mentions stayed between 60% and 70% from 2015 to 2018", read off a
+  quarterly trend, reads as yearly figures. Quarters vary more than years, so a quarterly band is
+  wider than the yearly one and won't match a page showing the trend by year; a single figure, a
+  peak or a change from one quarter ("peaked at 70% in 2016") is the wrong number for the year. The
+  code check can't catch it: `yearly_series` reads only tables whose periods all start on `-01-01`,
+  so a quarterly or monthly table is skipped and its figures are left to the Haiku check. Not seen
+  yet: of 475 trend and count calls in the 51 saved eval reports, 6 were by quarter, and all 6
+  answers named the quarters ("By quarter, it peaked at 23% in Q1 2015"); only one eval question
+  leads to a quarterly series. Fix: a prompt rule to name the interval of a trend's figures ("quarterly
+  shares between 60% and 70%", "its highest quarter, 70% in Q3 2016"), with an eval question that
+  asks about quarters to check it; the check prompt could then list a trend's figure without its
+  interval as a kind.
 
 ## Fixed during the review
 
