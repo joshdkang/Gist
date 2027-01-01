@@ -163,13 +163,13 @@ Read:
 See it run:
 - `tests/test_chat.py`: its scripted client shows the order of events without calling the model.
 - Any `src/chat_reports/chat_eval_*.json`: one answer's tool calls, draft, check and corrected answer.
-- One question in the chat window (about 3 cents, and 1 of the account's 10 a day).
+- One question in the chat window (about 6 cents when the prompt cache is cold, and 1 of the account's 10 a day).
 
 Answer:
-- [ ] How is the entity kept out of the model's hands?
-- [ ] Why is the tool loop written out instead of using the SDK's tool runner?
-- [ ] What happens to an answer when the check times out?
-- [ ] How are the daily spending ceiling and the question limit enforced?
+- [x] How is the entity kept out of the model's hands?
+- [x] Why is the tool loop written out instead of using the SDK's tool runner?
+- [x] What happens to an answer when the check times out?
+- [x] How are the daily spending ceiling and the question limit enforced?
 
 Review for: review text treated as data, never as instructions; citations filtered to reviews shown;
 the cost counted with the check's.
