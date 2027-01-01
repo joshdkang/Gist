@@ -482,6 +482,11 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   shares between 60% and 70%", "its highest quarter, 70% in Q3 2016"), with an eval question that
   asks about quarters to check it; the check prompt could then list a trend's figure without its
   interval as a kind.
+- **`tests/test_chat.py` (gaps):** nothing tests the round cap (`MAX_TOOL_ROUNDS` rounds of tool
+  calls, then the forced `tool_choice: none` round that ends the loop), which is what bounds an
+  answer's cost when the model keeps calling tools; nor an unknown tool name, `run_tool`'s 5xx
+  message, or `check_answer` dropping a problem whose sentence isn't in the draft. Each is a short
+  scripted test in the file's style; the round cap first.
 
 ## Fixed during the review
 
