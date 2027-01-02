@@ -9,8 +9,9 @@ import { formatDate, formatNumber, formatPercent } from "@/lib/format";
 import { isActive, useImports } from "@/lib/queries";
 import type { EntityDetail, Import } from "@/lib/types";
 
-// The API's MIN_SAMPLE_SIZE: below it, an entity never analyzed waits for reviews on purpose.
-const MIN_REVIEWS_TO_DISCOVER = 125;
+// The API's MIN_SAMPLE_SIZE (discover_themes.py): below it, an entity never analyzed waits for
+// reviews on purpose.
+export const MIN_REVIEWS_TO_DISCOVER = 125;
 
 const buttonDestructive =
   "inline-flex h-11 items-center justify-center rounded-lg bg-[#c2410c] px-4 font-semibold text-white disabled:opacity-50";
@@ -86,13 +87,11 @@ function UploadRow({ entityId, upload }: { entityId: number; upload: Import }) {
 }
 
 /**
- * Reviews waiting for analysis that no run is going to analyze: left by a run that failed or was
- * cancelled. Everyone sees how many there are, since the results cover only the others; the owner
- * can analyze them again, or discard them upload by upload. Hidden while a run is queued or running
- * (the run banner shows it), and for an entity never analyzed that is still under 125 reviews,
- * which waits on purpose.
+ * The reviews left unanalyzed, by upload, and whether the panel shows them. Shared with the entity
+ * page's "not analyzed yet" card, which steps aside when the panel says it better. Both calls read
+ * the same cached query.
  */
-export function UnanalyzedPanel({ entity }: { entity: EntityDetail }) {
+export function useUnanalyzedReviews(entity: EntityDetail) {
   const uploads = useImports(String(entity.id), entity.latest_run);
   const waiting = (uploads.data ?? []).filter((upload) => upload.rows_unanalyzed > 0);
   const unanalyzed = waiting.reduce((sum, upload) => sum + upload.rows_unanalyzed, 0);
@@ -100,7 +99,19 @@ export function UnanalyzedPanel({ entity }: { entity: EntityDetail }) {
     entity.theme_count > 0 ||
     entity.latest_run?.status === "failed" ||
     entity.review_count >= MIN_REVIEWS_TO_DISCOVER;
-  if (unanalyzed === 0 || isActive(entity.latest_run) || !analyzable) return null;
+  return { waiting, unanalyzed, shown: unanalyzed > 0 && !isActive(entity.latest_run) && analyzable };
+}
+
+/**
+ * Reviews waiting for analysis that no run is going to analyze: left by a run that failed or was
+ * cancelled. Everyone sees how many there are, since the results cover only the others; the owner
+ * can analyze them again, or discard them upload by upload. Hidden while a run is queued or running
+ * (the run banner shows it), and for an entity never analyzed that is still under 125 reviews,
+ * which waits on purpose.
+ */
+export function UnanalyzedPanel({ entity }: { entity: EntityDetail }) {
+  const { waiting, unanalyzed, shown } = useUnanalyzedReviews(entity);
+  if (!shown) return null;
 
   const analyzed = entity.review_count - unanalyzed;
   return (

@@ -11,7 +11,7 @@ import { RatingDrivers } from "@/components/RatingDrivers";
 import { RatingsCard } from "@/components/RatingsCard";
 import { ReviewsOverTime } from "@/components/ReviewsOverTime";
 import { RunBanner } from "@/components/RunBanner";
-import { UnanalyzedPanel } from "@/components/UnanalyzedPanel";
+import { MIN_REVIEWS_TO_DISCOVER, UnanalyzedPanel, useUnanalyzedReviews } from "@/components/UnanalyzedPanel";
 import { SearchBox } from "@/components/SearchBox";
 import { SentimentBar, SentimentLegend } from "@/components/SentimentBar";
 import { ThemeTable } from "@/components/ThemeTable";
@@ -220,15 +220,20 @@ function EmergingTopics({ entityId, topics, query }: { entityId: string; topics:
   );
 }
 
+/**
+ * Why there are no themes yet. Not while a run is active (the run banner says what is happening), nor
+ * when the unanalyzed reviews panel shows, which says it with the owner's actions.
+ */
 function NoResults({ entity }: { entity: EntityDetail }) {
-  if (isActive(entity.latest_run)) return null;
+  const panel = useUnanalyzedReviews(entity);
+  if (isActive(entity.latest_run) || panel.shown) return null;
   const message =
     entity.review_count === 0
       ? entity.is_owner
         ? "Upload a CSV of reviews to get started."
         : "This entity has no reviews yet."
-      : entity.review_count < 50
-        ? `Theme discovery needs at least 125 reviews; this entity has ${entity.review_count}.`
+      : entity.review_count < MIN_REVIEWS_TO_DISCOVER
+        ? `Theme discovery needs at least ${MIN_REVIEWS_TO_DISCOVER} reviews; this entity has ${formatNumber(entity.review_count)}.`
         : "This entity hasn't been analyzed yet.";
   return (
     <div className={`${card} flex flex-col items-start gap-3 p-6`}>
