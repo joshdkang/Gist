@@ -3480,3 +3480,30 @@ model, so it always works.
   time the discard has committed too. Also refused while the upload is still being ingested.
 - Discarding again is harmless (nothing more is removed), and the same file can be uploaded again
   later, since the discarded reviews no longer match its hashes.
+
+### Automatic retries of unfinished work (2027-01-01)
+
+The last of the ways out of unfinished work (after Analyze again, discarding, and showing the
+unanalyzed reviews). Most failures are temporary (an outage, a rate limit), and until now they
+waited for the owner: a failed job, or a step skipped during the hour's cooldown, did nothing until
+the next upload or Analyze again.
+
+A worker job that ends with work left queues a follow-up `analyze` run, in the same commit as its
+own outcome (`queueing.queue_retry`). Work is left when the job failed, a step failed or was skipped,
+or reviews are still untagged on an entity that can be analyzed (themes exist, discovery was saved,
+or it has 125 reviews; an entity waiting for 125 is waiting on purpose).
+
+- The retry isn't claimed before `not_before` (new column, migration `a1f6c3d8b240`): the end of the
+  cooldown of every step that failed, since the worker would skip such a step before then. A job
+  that failed outside any step waits the cooldown from its end. Reviews the run's cap left over,
+  with nothing failed, are retried at once.
+- At most 3 retries in a row (`retry_number`), so a failure that doesn't clear is tried for about
+  three hours and then left to the owner, whose panel offers Analyze again and discarding. Retries
+  don't count toward the daily run limit: the user didn't ask for them, and the chain bounds them.
+- None is queued when a run is already waiting; it will do the same work.
+- An upload that joins a waiting retry makes it claimable at once and the upload's own run (the
+  chain starts again from it); its new reviews needn't wait, and the worker still skips a step that
+  failed within the hour. Analyze again reuses the retry and says when it will run, since starting
+  it sooner would only skip the failed step. The owner can cancel a retry like any queued run.
+- The run banner says when the retry will run, and the entity page polls once a minute rather than
+  every 3 seconds while it waits.

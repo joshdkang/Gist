@@ -74,7 +74,7 @@ from models import (
     StepKind,
     StepStatus,
 )
-from queueing import count_unclassified_reviews
+from queueing import count_unclassified_reviews, queue_retry
 from tracking import (
     FAILED_STEP_COOLDOWN,
     STALE_AFTER,
@@ -98,7 +98,8 @@ class JobFailed(Exception):
 
 
 async def claim_next_run(db: AsyncSession) -> AnalysisRun | None:
-    """Take the oldest queued run whose entity has no run going, and mark it running.
+    """Take the oldest queued run whose entity has no run going, and mark it running. An automatic
+    retry waiting out its cooldown (`not_before` in the future) is passed over until then.
 
     SKIP LOCKED lets several workers claim at once without waiting for each other or taking the
     same row. The unique index on running runs is the backstop: if two workers race to start runs
@@ -109,6 +110,7 @@ async def claim_next_run(db: AsyncSession) -> AnalysisRun | None:
         select(AnalysisRun)
         .where(
             AnalysisRun.status == RunStatus.QUEUED,
+            or_(AnalysisRun.not_before.is_(None), AnalysisRun.not_before <= func.now()),
             ~exists().where(running.entity_id == AnalysisRun.entity_id, running.status == RunStatus.RUNNING),
         )
         .order_by(AnalysisRun.created_at, AnalysisRun.id)
@@ -361,7 +363,8 @@ async def analyze_items(db: AsyncSession, client: AsyncAnthropic, run: AnalysisR
 
 
 async def process_run(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) -> None:
-    """Analyze the entity for a claimed run and record how it ended."""
+    """Analyze the entity for a claimed run and record how it ended. If it left work, an automatic
+    retry is queued in the same commit (queueing.queue_retry), and the run's notes say so."""
     heartbeat = start_heartbeat(run.id)
     run_id = run.id
     try:
@@ -378,8 +381,13 @@ async def process_run(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun
     await db.refresh(run)
     run.status = status
     run.error = error
-    run.notes = run_notes
     run.completed_at = datetime.now(UTC)
+    try:
+        retry_note = await queue_retry(db, run, failed=status == RunStatus.FAILED)
+    except Exception:  # the run's own outcome matters more than its retry
+        logger.exception("Run %s: couldn't queue an automatic retry", run_id)
+        retry_note = None
+    run.notes = "; ".join(note for note in (run_notes, retry_note) if note) or None
     await db.commit()
 
 

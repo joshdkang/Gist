@@ -326,7 +326,8 @@ async def test_run_list_and_detail(upload, call, entity, db, bob):
     runs = (await call("GET", f"/entities/{entity_id}/runs")).json()
     assert [run["id"] for run in runs] == [second, first]                  # newest first
     assert set(runs[0]) == {"id", "type", "status", "reviews_processed", "input_tokens", "output_tokens",
-                            "error", "notes", "created_at", "started_at", "completed_at"}
+                            "error", "notes", "created_at", "started_at", "completed_at", "not_before",
+                            "retry_number"}
     queued = (await call("GET", f"/entities/{entity_id}/runs?status=queued")).json()
     assert [run["id"] for run in queued] == [second]
     assert (await call("GET", f"/entities/{entity_id}/runs?status=bogus")).status_code == 422
@@ -435,6 +436,25 @@ async def test_analyze_again_refuses_a_run_that_would_do_nothing(upload, call, e
     db.add(Theme(entity_id=entity_id, kind=ThemeKind.ESTABLISHED, name="Service", description="About service."))
     await db.commit()
     assert (await call("POST", path)).status_code == 200
+
+
+async def test_an_upload_joining_an_automatic_retry_starts_it_now(upload, call, entity, db, alice):
+    from datetime import UTC, datetime, timedelta
+    entity_id = entity["id"]
+    await upload(entity_id, csv_bytes(ENOUGH))
+    waiting = await db.scalar(select(AnalysisRun).where(AnalysisRun.entity_id == entity_id))
+    later = datetime.now(UTC) + timedelta(hours=1)
+    waiting.retry_number, waiting.not_before, waiting.requested_by = 2, later, None
+    await db.commit()
+
+    again = (await call("POST", f"/entities/{entity_id}/runs")).json()         # Analyze again: says when
+    assert again["reused"] and f"automatic retry is already queued for {later:%H:%M} UTC" in again["message"]
+
+    joined = (await upload(entity_id, csv_bytes(5, start=4000))).json()["analysis"]
+    assert joined["run"]["id"] == waiting.id and joined["reused"]
+    assert joined["run"]["not_before"] is None and joined["run"]["retry_number"] == 0
+    await db.refresh(waiting)
+    assert waiting.requested_by == alice.id                                    # now this upload's run
 
 
 async def test_analyze_again_is_for_the_owner_within_the_daily_limit(upload, call, entity, bob, public_entity, monkeypatch):

@@ -26,12 +26,23 @@ const POLL_MS = 3000;
 export const isActive = (run: RunDetail | null | undefined) =>
   run?.status === "queued" || run?.status === "running";
 
-/** The entity with its latest analysis run. Polls while a run is queued or running. */
+// An automatic retry can wait an hour before it starts; checking once a minute is enough meanwhile.
+const WAITING_RETRY_POLL_MS = 60_000;
+
+/**
+ * The entity with its latest analysis run. Polls while a run is queued or running, slowly while
+ * the run is an automatic retry waiting out its cooldown.
+ */
 export function useEntity(entityId: string) {
   return useQuery({
     queryKey: ["entity", entityId],
     queryFn: () => api<EntityDetail>(`/entities/${entityId}`),
-    refetchInterval: (query) => (isActive(query.state.data?.latest_run) ? POLL_MS : false),
+    refetchInterval: (query) => {
+      const run = query.state.data?.latest_run;
+      if (!isActive(run)) return false;
+      const waiting = run?.status === "queued" && run.not_before && new Date(run.not_before) > new Date();
+      return waiting ? WAITING_RETRY_POLL_MS : POLL_MS;
+    },
   });
 }
 

@@ -12,7 +12,7 @@ returns the first upload's run.
 """
 import uuid
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, exists, func, not_, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -28,12 +28,16 @@ from models import (
     RunStep,
     RunType,
     StepKind,
+    StepStatus,
     Theme,
     ThemeKind,
 )
 from tracking import FAILED_STEP_COOLDOWN, UNSAVED_OUTCOMES, recent_failure
 
 ACTIVE_STATUSES = (RunStatus.QUEUED, RunStatus.RUNNING)
+# Automatic retries in a row after a job that left work (queue_retry). Each waits out the failure
+# cooldown, so a failure that doesn't clear is tried for about three hours and then left to the owner.
+MAX_AUTOMATIC_RETRIES = 3
 
 
 def is_analysis_run():
@@ -67,12 +71,14 @@ async def count_runs_today(session: AsyncSession, user_id: uuid.UUID) -> int:
     """Runs this user requested in the last 24 hours, whatever their outcome.
 
     A cancelled run counts too: it cost nothing, but leaving it out would let a user queue and
-    cancel without end, and the simpler rule is easier to explain."""
+    cancel without end, and the simpler rule is easier to explain. Automatic retries don't count:
+    the user didn't ask for them, and MAX_AUTOMATIC_RETRIES already bounds them per run asked for."""
     return await session.scalar(
         select(func.count())
         .select_from(AnalysisRun)
         .where(
             AnalysisRun.requested_by == user_id,
+            AnalysisRun.retry_number == 0,
             AnalysisRun.created_at > func.now() - timedelta(days=1),
         )
     )
@@ -164,6 +170,13 @@ async def queue_analysis(
             )
 
     waiting = await find_queued_run(session, entity.id)
+    if waiting is not None and waiting.retry_number:
+        # An automatic retry is waiting out a cooldown. The new reviews needn't wait with it: it
+        # becomes this upload's run, claimable now (the worker still skips a step that failed
+        # within the hour, and the chain of retries starts again from this run).
+        waiting.not_before = None
+        waiting.retry_number = 0
+        waiting.requested_by = user_id
     outcome = (
         QueueOutcome(waiting, reused=True, message="Analysis was already queued for this entity.")
         if waiting is not None
@@ -188,7 +201,12 @@ async def queue_reanalysis(session: AsyncSession, entity: Entity, user_id: uuid.
         return QueueOutcome(None, message="Every review has been analyzed, so there is nothing to analyze again.")
     queued = await find_queued_run(session, entity.id)
     if queued is not None:
-        return QueueOutcome(queued, reused=True, message="Analysis is already queued for this entity.")
+        if queued.not_before is not None and queued.not_before > datetime.now(UTC):
+            # An automatic retry: starting it sooner would only skip the step that failed.
+            message = f"An automatic retry is already queued for {queued.not_before:%H:%M} UTC."
+        else:
+            message = "Analysis is already queued for this entity."
+        return QueueOutcome(queued, reused=True, message=message)
 
     needs_discovery = not await has_established_themes(session, entity.id) and not await discovery_saved(
         session, entity.id
@@ -217,3 +235,82 @@ async def queue_reanalysis(session: AsyncSession, entity: Entity, user_id: uuid.
     outcome = await queue_run(session, entity.id, user_id)
     await session.commit()
     return outcome
+
+
+async def retry_due(session: AsyncSession, run: AnalysisRun, failed: bool) -> tuple[bool, datetime | None]:
+    """Whether a finished worker job left work a retry could do, and the earliest time it could.
+
+    Work is left when the job failed, when one of its steps failed or was skipped (during an
+    earlier failure's cooldown), or when reviews are still without tags on an entity that can be
+    analyzed (the run's cap left some over). Not for reviews an entity under MIN_SAMPLE_SIZE is
+    waiting with on purpose. The time is when the cooldown of every step that failed ends, since
+    the worker skips a step before then; a job that failed outside any step waits the cooldown too.
+    """
+    troubled = (
+        await session.scalars(
+            select(RunStep.kind)
+            .where(RunStep.run_id == run.id, RunStep.status.in_((StepStatus.FAILED, StepStatus.SKIPPED)))
+            .distinct()
+        )
+    ).all()
+    retry_at: datetime | None = None
+    for kind in troubled:
+        failure = await recent_failure(session, run.entity_id, kind)
+        if failure is not None:
+            ends = failure.completed_at + FAILED_STEP_COOLDOWN
+            retry_at = ends if retry_at is None else max(retry_at, ends)
+    if failed and retry_at is None:
+        retry_at = datetime.now(UTC) + FAILED_STEP_COOLDOWN
+    if failed or troubled:
+        return True, retry_at
+
+    if await count_unclassified_reviews(session, run.entity_id) == 0:
+        return False, None
+    analyzable = await has_established_themes(session, run.entity_id) or await discovery_saved(
+        session, run.entity_id
+    )
+    if not analyzable:
+        review_count = await session.scalar(
+            select(func.count()).select_from(Review).where(Review.entity_id == run.entity_id)
+        )
+        analyzable = review_count >= MIN_SAMPLE_SIZE
+    return analyzable, None
+
+
+async def queue_retry(session: AsyncSession, run: AnalysisRun, failed: bool) -> str | None:
+    """After a worker job, queue an automatic retry if it left work. Returns a note for the run.
+
+    The retry is an ordinary `analyze` job that no worker claims before `not_before` (the end of
+    the failure cooldown), so a temporary failure (an outage, a rate limit) clears without the owner
+    doing anything. At most MAX_AUTOMATIC_RETRIES in a row: after that the owner decides (Analyze
+    again, or discard). Nothing is queued when a run is already waiting, since it will do the same
+    work. Doesn't commit: the caller commits it with the run's own outcome.
+    """
+    if run.type != RunType.ANALYZE:
+        return None
+    due, retry_at = await retry_due(session, run, failed)
+    if not due:
+        return None
+    if run.retry_number >= MAX_AUTOMATIC_RETRIES:
+        return (
+            f"Work is left, but this was automatic retry {run.retry_number} of {MAX_AUTOMATIC_RETRIES}, "
+            "so no more are queued."
+        )
+    if await find_queued_run(session, run.entity_id) is not None:
+        return None
+    number = run.retry_number + 1
+    try:
+        async with session.begin_nested():
+            session.add(
+                AnalysisRun(
+                    entity_id=run.entity_id, requested_by=run.requested_by, type=RunType.ANALYZE,
+                    status=RunStatus.QUEUED, retry_number=number, not_before=retry_at,
+                )
+            )
+            await session.flush()
+    except IntegrityError as error:
+        if not is_queued_conflict(error):
+            raise
+        return None  # an upload queued one in between; it covers the work
+    when = f" for {retry_at:%H:%M} UTC" if retry_at is not None else ""
+    return f"Queued automatic retry {number} of {MAX_AUTOMATIC_RETRIES}{when}."

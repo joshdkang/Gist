@@ -105,9 +105,7 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   disagree with the theme list meanwhile. Decided: don't delete unclassified reviews automatically
   (most failures are temporary, reviews wait on purpose under 125 or while a job is queued, and a
   deletion would race with a newer upload's reviews). Instead:
-  - **Automatic retry with a hard limit:** a job that ends with work left (a step failed or skipped,
-    reviews untagged) queues a follow-up run that can't be claimed before the cooldown ends (a
-    `not_before` column that `claim_next_run` respects), chained at most a few times.
+  - **Automatic retry with a hard limit:** done (see Fixed).
   - **"Analyze again":** done (see Fixed).
   - **Show it:** done (see Fixed).
   - **Open (the owner doesn't want reviews in an entity unclassified):** once the retries are spent,
@@ -605,3 +603,13 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   per upload (with a confirmation); Analyze again moved there from the failed-run banner. The
   upload's 409 for reviews left unanalyzed now says to analyze or discard them on the entity's page.
   Checked in a browser on a temporary entity (deleted afterwards). Still open: the automatic retry.
+- **Runs (`queueing.py`, `worker.py`, migration `a1f6c3d8b240`): unfinished work was never retried.**
+  A failed job or a skipped step waited for the next upload. A worker job that ends with work left
+  (it failed, a step failed or was skipped, or reviews are still untagged on an entity that can be
+  analyzed) now queues an `analyze` retry in the same commit, which no worker claims before
+  `not_before`, the end of the failure cooldown (at once when only the run's cap left reviews). At
+  most 3 in a row (`retry_number`), none when a run is already waiting, and not counted toward the
+  daily limit. An upload that joins a waiting retry makes it claimable at once; Analyze again reuses
+  it and says when it runs. The banner says when a retry will run, and the entity page polls once a
+  minute meanwhile. With tests. The unfinished-work note is now done but for its open option
+  (counting only classified reviews in the ratings and `review_count`).

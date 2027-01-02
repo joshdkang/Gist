@@ -20,6 +20,8 @@ export interface Run {
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
+  not_before: string | null; // an automatic retry isn't started before this time
+  retry_number: number; // 0 for a run someone asked for; n for the nth automatic retry in a row
 }
 
 export interface Step {

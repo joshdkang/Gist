@@ -69,7 +69,7 @@ function CancelButton({ entityId, runId }: { entityId: number; runId: number }) 
         </button>
       </div>
       <p className="text-[13px] text-muted">
-        The reviews you uploaded stay, and are analyzed with your next upload.
+        The reviews you uploaded stay. You can then analyze them again, or discard them, on this page.
       </p>
       <ErrorNote error={cancel.error} />
     </div>
@@ -104,8 +104,12 @@ export function RunBanner({
   if (!isActive(run)) return null;
 
   const current = run.steps.findLast((step) => step.status === "running");
-  const headline =
-    run.status === "queued"
+  // An automatic retry waits out the hour after a failure, so a passing problem can clear first.
+  const retryAt =
+    run.status === "queued" && run.not_before && new Date(run.not_before) > new Date() ? new Date(run.not_before) : null;
+  const headline = retryAt
+    ? `The last analysis didn't finish. It will be retried automatically at ${retryAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
+    : run.status === "queued"
       ? "Analysis queued. It starts when a worker is free."
       : current
         ? describeStep(current)
@@ -132,6 +136,8 @@ export function RunBanner({
         </ol>
       )}
       <p className="text-[13px] text-muted">
+        {retryAt &&
+          `Retry ${run.retry_number} of 3: it waits an hour after a failure, so a passing problem can clear. An upload starts it sooner. `}
         Results below are from the last finished run and update when this one ends. You can leave this page.
       </p>
       {isOwner && run.status === "queued" && <CancelButton entityId={entityId} runId={run.id} />}

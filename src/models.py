@@ -251,7 +251,7 @@ class AnalysisRun(Base):
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
     error: Mapped[str | None] = mapped_column(Text)  # why the run failed
-    notes: Mapped[str | None] = mapped_column(Text)  # remarks on a run that succeeded, such as a step that was skipped
+    notes: Mapped[str | None] = mapped_column(Text)  # remarks, such as a step that was skipped or an automatic retry queued
     created_at: Mapped[datetime] = created_at_column()
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -261,6 +261,12 @@ class AnalysisRun(Base):
     # How many times a worker has claimed the run. A run whose worker keeps stopping is failed
     # rather than queued again once it reaches worker.MAX_RUN_ATTEMPTS.
     attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    # An automatic retry (queueing.queue_retry) waits out the failure cooldown: no worker claims
+    # the run before this time. Null: claimable at once.
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 0 for a run someone asked for (an upload, Analyze again); n for the nth automatic retry in a
+    # row, up to queueing.MAX_AUTOMATIC_RETRIES.
+    retry_number: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class RunStep(Base):

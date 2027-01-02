@@ -87,10 +87,12 @@ class RunOut(BaseModel):
     input_tokens: int
     output_tokens: int
     error: str | None  # why the run failed
-    notes: str | None  # remarks on a run that succeeded
+    notes: str | None  # remarks, such as a skipped step or an automatic retry queued
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
+    not_before: datetime | None  # an automatic retry isn't started before this time
+    retry_number: int  # 0 for a run someone asked for; n for the nth automatic retry in a row
 
 
 class StepOut(BaseModel):
