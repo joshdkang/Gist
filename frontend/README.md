@@ -102,6 +102,13 @@ frontend's origin (the default allows `http://localhost:3000`).
   what is on screen: each page says what it shows with `useChatPage` (`src/lib/chatPage.tsx`), since some
   choices (a theme page's sentiment and periods, the periods compared) aren't in the URL. A limit reached (429, 503) is shown as the API words it, and the question
   stays in the box.
+- **Runs on the entity page**: `components/RunBanner.tsx` shows a queued or running analysis with its
+  steps (the owner can cancel a run still queued) and a failed run's error. `components/UnanalyzedPanel.tsx`
+  shows reviews that no run is going to analyze, left by a failed or cancelled run ("130 of 170 reviews (76%)
+  are not analyzed yet"), from `GET .../imports`' per-upload `rows_unanalyzed`: everyone sees the count, and
+  the owner gets Analyze again (`POST .../runs`) and a Discard per upload that asks first
+  (`DELETE .../imports/{id}/unanalyzed`). It is hidden while a run is active, and for an entity never
+  analyzed that is under 125 reviews, which waits on purpose.
 - **Upload** reads the CSV in the browser (Papa Parse) to count rows, guess the column mapping (the review
   text is the column with the longest values) and the rating scale, and preview the first rows. The API
   re-checks everything.

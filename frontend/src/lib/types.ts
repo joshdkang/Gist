@@ -210,6 +210,21 @@ export type RatingScale =
   | { type: "binary" }
   | { type: "labels"; labels: string[] };
 
+/** One upload of reviews (ImportOut). */
+export interface Import {
+  id: number;
+  filename: string | null;
+  source: string;
+  status: "processing" | "completed" | "failed";
+  rows_received: number;
+  rows_inserted: number;
+  rows_skipped: number;
+  rows_discarded: number; // inserted, then discarded by the owner before they were analyzed
+  rows_unanalyzed: number; // its reviews still waiting for analysis
+  error: string | null;
+  created_at: string;
+}
+
 export interface UploadResult {
   import: {
     id: number;

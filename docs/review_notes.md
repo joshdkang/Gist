@@ -109,13 +109,12 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
     reviews untagged) queues a follow-up run that can't be claimed before the cooldown ends (a
     `not_before` column that `claim_next_run` respects), chained at most a few times.
   - **"Analyze again":** done (see Fixed).
-  - **Show it:** the unclassified count with the entity ("120 of 1,000 reviews not analyzed yet").
+  - **Show it:** done (see Fixed).
   - **Open (the owner doesn't want reviews in an entity unclassified):** once the retries are spent,
     let the owner choose per import: analyze again, or remove that import's unclassified reviews.
     Removal is the owner's act, so it can't race with an upload; and/or make every count (ratings,
     `review_count`) read classified reviews only, with the rest shown as pending.
-  - **Discarding an import's unanalyzed reviews:** done in the API (see Fixed); its button comes
-    with showing the unanalyzed count.
+  - **Discarding an import's unanalyzed reviews:** done (see Fixed).
 - **`routers/runs.py` (before deploying):** `run.error` and `step.error` hold raw exception text
   (`"Unexpected error: ..."`, `"classify failed: ..."`): a SQLAlchemy error includes its SQL and
   parameters, which can hold review text, and an Anthropic error its request ID. Runs of public
@@ -599,3 +598,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   upload's `rows_unanalyzed`, for the panel that will show the count with both buttons (not built
   yet: the frontend has no uploads list). `is_unclassified` in `queueing.py` is the one definition of
   a review waiting. With tests.
+- **Frontend (`UnanalyzedPanel.tsx`, `RunBanner.tsx`): reviews left unanalyzed weren't shown.** An
+  entity with themes looked analyzed while some of its reviews had no tags, and only the failed-run
+  banner hinted at it. The entity page now has a panel, when no run is active, with "N of M reviews
+  (P%) are not analyzed yet", what the results cover, and for the owner Analyze again and a Discard
+  per upload (with a confirmation); Analyze again moved there from the failed-run banner. The
+  upload's 409 for reviews left unanalyzed now says to analyze or discard them on the entity's page.
+  Checked in a browser on a temporary entity (deleted afterwards). Still open: the automatic retry.

@@ -221,7 +221,7 @@ async def test_uploads_are_refused_past_the_reviews_waiting_for_analysis(upload,
     await db.commit()
     detail = (await upload(entity_id, csv_bytes(1, start=2000))).json()["detail"]
     assert f"{ENOUGH + 10} reviews from earlier uploads have not been analyzed yet" in detail
-    assert detail.endswith("Upload the file once they have been.")            # no room left
+    assert detail.endswith("analyze them again or discard them, then upload the file.")   # no room left
 
     # Classified reviews don't count: tag every review and the same file fits.
     general = await db.scalar(select(Theme.id).where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.GENERAL))

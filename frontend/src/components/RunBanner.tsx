@@ -52,29 +52,6 @@ function useRefreshEntity(entityId: number) {
 }
 
 /**
- * The owner's "Analyze again" after a failed run: queues a run for the reviews it left unanalyzed.
- * The API refuses (409) a run that would do nothing, such as within the hour after a step failed,
- * and the banner shows its reason.
- */
-function AnalyzeAgainButton({ entityId }: { entityId: number }) {
-  const refresh = useRefreshEntity(entityId);
-  const analyze = useMutation({
-    mutationFn: () => api(`/entities/${entityId}/runs`, { method: "POST" }),
-    onSuccess: refresh,
-  });
-  return (
-    <div className="mt-3 flex flex-col gap-2">
-      <div>
-        <button type="button" onClick={() => analyze.mutate()} disabled={analyze.isPending} className={buttonSecondary}>
-          Analyze again
-        </button>
-      </div>
-      <ErrorNote error={analyze.error} />
-    </div>
-  );
-}
-
-/**
  * The owner's Cancel for a queued run. A run that has started can't be cancelled; if the worker
  * claims it first, the API says so (409) and the banner shows it running at the next poll.
  */
@@ -101,7 +78,7 @@ function CancelButton({ entityId, runId }: { entityId: number; runId: number }) 
 
 /**
  * Shows a queued or running analysis, which step it is on, and a failed run's error. The owner can
- * cancel a run that is still queued, and analyze again after a failed one.
+ * cancel a run that is still queued; reviews a run left unanalyzed are in UnanalyzedPanel.
  */
 export function RunBanner({
   run,
@@ -119,10 +96,8 @@ export function RunBanner({
         <p className="font-semibold">The last analysis failed.</p>
         {run.error && <p className="mt-1 text-sm">{run.error}</p>}
         <p className="mt-1 text-sm text-muted">
-          The results below are from before it.{" "}
-          {isOwner ? "Analyze again, or upload more reviews, to try again." : "A new upload tries again."}
+          The results below are from before it. A new upload tries again.
         </p>
-        {isOwner && <AnalyzeAgainButton entityId={entityId} />}
       </section>
     );
   }

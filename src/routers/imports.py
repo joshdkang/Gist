@@ -50,9 +50,10 @@ async def check_waiting_room(db: AsyncSession, entity_id: int, row_count: int) -
             why = f"{waiting:,} reviews are still waiting for the analysis under way"
             then = "Upload the file when it finishes"
         else:
-            # Left by an analysis that didn't finish; only a new upload starts another for now.
+            # Left by an analysis that failed or was cancelled. The entity's page lists them, with
+            # Analyze again and a Discard for each upload (UnanalyzedPanel).
             why = f"{waiting:,} reviews from earlier uploads have not been analyzed yet"
-            then = "Upload the file once they have been"
+            then = "On the entity's page, analyze them again or discard them, then upload the file"
         detail = (
             f"{why}, and an entity can have at most {limit:,} waiting. The file has {row_count:,} rows. "
             + (f"{then}, or upload at most {room:,} rows now." if room else f"{then}.")

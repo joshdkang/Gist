@@ -8,6 +8,7 @@ import { appendPeriodsFilter, appendSearch, type PeriodsFilter, type Search } fr
 import { appendRatingFilter } from "@/lib/ratingFilter";
 import type {
   EntityDetail,
+  Import,
   RatingFilter,
   RatingScale,
   RatingSummary,
@@ -31,6 +32,17 @@ export function useEntity(entityId: string) {
     queryKey: ["entity", entityId],
     queryFn: () => api<EntityDetail>(`/entities/${entityId}`),
     refetchInterval: (query) => (isActive(query.state.data?.latest_run) ? POLL_MS : false),
+  });
+}
+
+/**
+ * The entity's uploads, each with how many of its reviews are unanalyzed. Keyed on the latest run,
+ * so the counts are fetched again when a run starts, ends, or is cancelled.
+ */
+export function useImports(entityId: string, latestRun: RunDetail | null | undefined) {
+  return useQuery({
+    queryKey: ["imports", entityId, latestRun?.id ?? null, latestRun?.status ?? null],
+    queryFn: () => api<Import[]>(`/entities/${entityId}/imports`),
   });
 }
 

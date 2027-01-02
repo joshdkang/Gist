@@ -11,6 +11,7 @@ import { RatingDrivers } from "@/components/RatingDrivers";
 import { RatingsCard } from "@/components/RatingsCard";
 import { ReviewsOverTime } from "@/components/ReviewsOverTime";
 import { RunBanner } from "@/components/RunBanner";
+import { UnanalyzedPanel } from "@/components/UnanalyzedPanel";
 import { SearchBox } from "@/components/SearchBox";
 import { SentimentBar, SentimentLegend } from "@/components/SentimentBar";
 import { ThemeTable } from "@/components/ThemeTable";
@@ -371,6 +372,7 @@ export default function EntityPage() {
         </div>
 
         <RunBanner run={detail.latest_run} entityId={detail.id} isOwner={detail.is_owner} />
+        <UnanalyzedPanel entity={detail} />
         {/* Side by side on a wide desktop screen; `contents` lets them stack as the page's own items. */}
         <div className={desktop && hasRatings && overTime ? "grid gap-6 lg:grid-cols-2" : "contents"}>
           {hasRatings && ratings.data && (
