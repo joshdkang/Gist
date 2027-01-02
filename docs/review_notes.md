@@ -120,6 +120,18 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
     let the owner choose per import: analyze again, or remove that import's unclassified reviews.
     Removal is the owner's act, so it can't race with an upload; and/or make every count (ratings,
     `review_count`) read classified reviews only, with the rest shown as pending.
+  - **Discarding an import's unanalyzed reviews (the removal above):** each review has its
+    `import_id`, so no schema change is needed beyond a count on the import. An owner-only
+    `DELETE /entities/{id}/imports/{import_id}/unanalyzed` deletes that import's reviews with no
+    `review_themes` rows, refused with 409 while a run is queued or running (so it can't delete
+    reviews the worker is classifying). Untagged reviews have no tags, items or extraction rows, and
+    their embeddings cascade, so no theme count changes. The import row stays, with the number of
+    rows removed (or a "partly discarded" status), so the upload history still adds up; the same
+    file can be uploaded again later, since the removed reviews no longer match its hashes. In the
+    frontend, a button on the failed-run banner or the uploads list, saying how many it removes.
+    Only unanalyzed reviews: discarding a whole import would also remove tags and items, and could
+    leave its candidates with few reviews and established themes under the threshold, with nothing
+    to demote them. With "Analyze again", it is the way out of the upload cap's stuck case.
 - **`routers/runs.py` (before deploying):** `run.error` and `step.error` hold raw exception text
   (`"Unexpected error: ..."`, `"classify failed: ..."`): a SQLAlchemy error includes its SQL and
   parameters, which can hold review text, and an Anthropic error its request ID. Runs of public
