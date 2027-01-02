@@ -68,13 +68,13 @@ from models import (
     AnalysisRun,
     Entity,
     Review,
-    ReviewTheme,
     RunStatus,
     RunStep,
     RunType,
     StepKind,
     StepStatus,
 )
+from queueing import count_unclassified_reviews
 from tracking import STALE_AFTER, begin_step, start_heartbeat, stop_heartbeat
 
 logger = logging.getLogger("worker")
@@ -240,17 +240,6 @@ async def attempt(
     return []
 
 
-async def count_unclassified_reviews(db: AsyncSession, entity_id: int) -> int:
-    return await db.scalar(
-        select(func.count())
-        .select_from(Review)
-        .where(
-            Review.entity_id == entity_id,
-            ~exists().where(ReviewTheme.review_id == Review.id),
-        )
-    )
-
-
 async def analyze(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) -> list[str]:
     """Look at the entity and do whatever it needs. Returns notes for the run; raises JobFailed."""
     entity_id = run.entity_id
@@ -277,7 +266,12 @@ async def analyze(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun) ->
 
     async def classify_step() -> None:
         await db.refresh(entity)
-        await classify.run_classification(db, client, entity, run=run, embedder=configured_embedder())
+        await classify.run_classification(
+            db, client, entity, run=run, embedder=configured_embedder(),
+            # Uploads are refused past this many waiting, so it only matters for reviews added
+            # another way; any more wait for the next run.
+            max_reviews=settings.max_reviews_waiting,
+        )
 
     async def confirm_step() -> None:
         tracked = await begin_step(db, entity_id, StepKind.CONFIRM, None, run)

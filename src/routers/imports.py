@@ -13,12 +13,43 @@ from config import settings
 from database import get_db
 from ingestion import ColumnMapping, RatingScale, ingest_csv
 from models import Entity, Import, User
-from queueing import count_runs_today, queue_analysis
+from queueing import count_runs_today, count_unclassified_reviews, has_active_run, queue_analysis
 from schemas import AnalysisQueued, ImportOut, RunOut, UploadResult
 
 router = APIRouter(prefix="/entities/{entity_id}/imports", tags=["imports"])
 
 rating_scale_adapter = TypeAdapter(RatingScale)
+
+
+async def check_waiting_room(db: AsyncSession, entity_id: int, row_count: int) -> None:
+    """Refuse an upload that would leave more than `max_reviews_waiting` reviews waiting for analysis.
+
+    Uploads made while a run is queued join that run, and the worker classifies every review that
+    has no tags, so this is what bounds the cost of one run. The row count is an upper bound
+    (duplicates are only found while inserting), so a file of mostly duplicates may be refused when
+    it would have fitted. Two uploads at the same moment can both pass: ingestion commits batch by
+    batch, so no lock can be held across it; at most one file's rows over, as with the daily limit.
+    """
+    limit = settings.max_reviews_waiting
+    waiting = await count_unclassified_reviews(db, entity_id)
+    if waiting + row_count <= limit:
+        return
+    if waiting == 0:
+        detail = f"The file has {row_count:,} rows; an entity can have at most {limit:,} reviews waiting for analysis."
+    else:
+        room = max(limit - waiting, 0)
+        if await has_active_run(db, entity_id):
+            why = f"{waiting:,} reviews are still waiting for the analysis under way"
+            then = "Upload the file when it finishes"
+        else:
+            # Left by an analysis that didn't finish; only a new upload starts another for now.
+            why = f"{waiting:,} reviews from earlier uploads have not been analyzed yet"
+            then = "Upload the file once they have been"
+        detail = (
+            f"{why}, and an entity can have at most {limit:,} waiting. The file has {row_count:,} rows. "
+            + (f"{then}, or upload at most {room:,} rows now." if room else f"{then}.")
+        )
+    raise HTTPException(status.HTTP_409_CONFLICT, detail)
 
 
 def parse_json_field(field_name: str, parse, raw: str):
@@ -84,6 +115,7 @@ async def upload(
             status.HTTP_413_CONTENT_TOO_LARGE,
             f"The file has {row_count} rows; the limit is {settings.max_upload_rows} per upload.",
         )
+    await check_waiting_room(db, entity.id, row_count)
 
     try:
         import_row = await ingest_csv(

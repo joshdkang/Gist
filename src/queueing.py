@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from discover_themes import MIN_SAMPLE_SIZE
-from models import AnalysisRun, Entity, Review, RunStatus, RunStep, RunType, Theme, ThemeKind
+from models import AnalysisRun, Entity, Review, ReviewTheme, RunStatus, RunStep, RunType, Theme, ThemeKind
 from tracking import UNSAVED_OUTCOMES
 
 ACTIVE_STATUSES = (RunStatus.QUEUED, RunStatus.RUNNING)
@@ -56,6 +56,24 @@ async def count_runs_today(session: AsyncSession, user_id: uuid.UUID) -> int:
         .where(
             AnalysisRun.requested_by == user_id,
             AnalysisRun.created_at > func.now() - timedelta(days=1),
+        )
+    )
+
+
+async def count_unclassified_reviews(session: AsyncSession, entity_id: int) -> int:
+    """Reviews waiting for analysis: those with no tags. Every classified review has at least one
+    row in review_themes, so this is also the worker's test for whether to classify."""
+    return await session.scalar(
+        select(func.count())
+        .select_from(Review)
+        .where(Review.entity_id == entity_id, ~exists().where(ReviewTheme.review_id == Review.id))
+    )
+
+
+async def has_active_run(session: AsyncSession, entity_id: int) -> bool:
+    return await session.scalar(
+        select(
+            exists().where(AnalysisRun.entity_id == entity_id, AnalysisRun.status.in_(ACTIVE_STATUSES))
         )
     )
 

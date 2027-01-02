@@ -3391,3 +3391,33 @@ reviews too, instead of 360 or 480, so the prompt's threshold is 4% of the sampl
 scales, rather than the floor of 25 being 7% or 5% of it. A 5-star entity with 120 reviews at
 every level fills 600 already and is unchanged; one with a sparse level now gets a few random
 reviews more.
+
+### At most 5,000 reviews waiting for analysis per entity (2027-01-01)
+
+Found in the code review. A run had no cap on the reviews it analysed. While a run waits in the
+queue, every upload for the entity joins it (`queueing.py` reuses the waiting job) without counting
+against the daily run limit, and the worker's classify step takes every review without tags, as
+does item extraction after it. Ten uploads of 5,000 reviews made one run of 50,000 reviews: about
+$8 of classification at Cochon's rate, plus items, and the storage of all 50,000, inserted at upload.
+
+An entity may now have at most `max_reviews_waiting` (5,000, one upload's row cap) reviews waiting
+for analysis, "waiting" being the worker's own test: no `review_themes` rows. The upload counts its
+file's rows and refuses with 409 before anything is inserted if they would take the entity over.
+The message says whether an analysis is under way ("upload again when it finishes") or the reviews
+were left by one that didn't finish, and how many rows fit now. The worker also classifies at most
+5,000 in a run, oldest first, and the step's notes say when any were left over; with the upload
+cap this only matters for reviews added another way. Together this bounds a run's cost and how fast
+reviews accumulate (at most 20 runs of 5,000 a user a day).
+
+Accepted simplifications:
+- The row count is an upper bound, because duplicates are found only while inserting, so a file of
+  mostly duplicates may be refused when it would have fitted.
+- Two uploads at the same moment can both pass. Ingestion commits batch by batch and the session
+  returns its connection to the pool at each commit, so no lock can be held across an upload; the
+  overshoot is one file's rows, as with the daily run limit.
+- Reviews left untagged by a failed run count as waiting, and today only an upload starts another
+  analysis. With 5,000 stuck, the owner can't upload at all until they are analysed. The "Analyze
+  again" endpoint and the automatic retry planned in `docs/review_notes.md` (unfinished work) are
+  the way out; until then the message names the case.
+
+A cap on an entity's total reviews is a separate, later decision.

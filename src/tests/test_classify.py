@@ -1,4 +1,6 @@
 """Choosing the reviews a classification run takes, over the data seeded in conftest.py."""
+from sqlalchemy import select
+
 from classify_reviews import fetch_unprocessed
 
 
@@ -8,6 +10,15 @@ async def test_review_ids_take_exactly_those_reviews_tagged_or_not(db, seeded):
     # Every seeded review is already tagged, and the listed ones come back anyway, in ID order.
     assert [review_id for review_id, _ in reviews] == sorted(chosen)
     assert await fetch_unprocessed(db, seeded.entity_id, None, "0") == []
+
+
+async def test_max_reviews_takes_the_oldest_waiting(db, seeded):
+    from sqlalchemy import delete
+    from models import ReviewTheme
+    untagged = seeded.review_ids[10:15]
+    await db.execute(delete(ReviewTheme).where(ReviewTheme.review_id.in_(untagged)))
+    reviews = await fetch_unprocessed(db, seeded.entity_id, None, "0", max_reviews=3)
+    assert [review_id for review_id, _ in reviews] == sorted(untagged)[:3]
 
 
 async def test_review_ids_of_another_entity_are_left_out(db, seeded, call):
@@ -69,3 +80,30 @@ async def test_titles_resolving_to_one_theme_combine_their_sentiments():
         review, NamedResolver({"Pork belly saltiness": 1, "Patio": 40, "Outdoor seating": 40})
     )
     assert resolved.assignments == [Assignment(1, Sentiment.MIXED), Assignment(40, Sentiment.POSITIVE)]
+
+
+# --- the worker's cap on a run -----------------------------------------------------------------
+
+async def test_a_capped_run_classifies_the_oldest_and_says_the_rest_wait(db, call):
+    # Reviews with too little text skip the model, so no client is needed for this.
+    from classify_reviews import run_classification
+    from models import Entity, Import, ImportStatus, Review, RunStep, StepKind, Theme, ThemeKind
+
+    entity_id = (await call("POST", "/entities", json={"name": "Capped"})).json()["id"]
+    data_import = Import(entity_id=entity_id, filename="short.csv", source="csv", status=ImportStatus.COMPLETED)
+    db.add(data_import)
+    db.add(Theme(entity_id=entity_id, kind=ThemeKind.ESTABLISHED, name="Service", description="About service."))
+    await db.flush()
+    db.add_all(Review(entity_id=entity_id, import_id=data_import.id, content_hash=f"short-{index}", text="ok")
+               for index in range(3))
+    await db.commit()
+    entity = await db.get(Entity, entity_id)
+
+    run, outcome, _ = await run_classification(db, None, entity, dry_run=True, max_reviews=2)
+    assert len(outcome.classified) == 2
+    step = await db.scalar(select(RunStep).where(RunStep.run_id == run.id, RunStep.kind == StepKind.CLASSIFY))
+    assert "the oldest 2 were classified and the rest wait" in step.notes
+
+    run, outcome, _ = await run_classification(db, None, entity, dry_run=True, max_reviews=3)
+    step = await db.scalar(select(RunStep).where(RunStep.run_id == run.id, RunStep.kind == StepKind.CLASSIFY))
+    assert len(outcome.classified) == 3 and "wait for the next" not in step.notes  # exactly at the cap

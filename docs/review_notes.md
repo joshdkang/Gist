@@ -12,19 +12,6 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`ingestion.py`:** dates and ratings that don't parse are stored as null without a word (US
   dates without `date_format` give an entity with no trends). Count them on the import record and
   show them after the upload.
-- **`queueing.py` and `worker.py` (cost):** a run has no cap on the reviews it analyses. While a run
-  waits, every upload coalesces into it without counting against the daily run limit, and the
-  worker's classify step (and the items step after it) takes every unclassified review. Ten
-  uploads of 5,000 reviews make one run of 50,000 reviews, about $8 of classification at Cochon's
-  rate, plus item extraction. Nothing limits storage either: those reviews are inserted at upload.
-  **Decided:** an entity may have at most 5,000 reviews waiting for analysis (reviews without tags,
-  the worker's own test). An upload whose row count would take it over is refused with 409 ("4,200
-  reviews are still waiting for analysis; upload again when it finishes") before anything is
-  inserted. The row count is an upper bound (duplicates are found only while inserting), so a file
-  of mostly duplicates may be refused when it would have fitted; accepted for simplicity. This
-  bounds a run's cost and the rate reviews accumulate (at most 20 runs × 5,000 a day per user).
-  Keep a 5,000-review cap in the worker's selection as a safety net. A cap on an entity's total
-  reviews is a separate, later decision.
 - **`queueing.py`, `schemas.py` and the upload page:** `QueueOutcome.reused` names the mechanism
   (an existing row was returned), not the meaning, and clients rebuild three cases from two fields
   (`run` null, `reused`). Replace both with `action: "queued" | "joined" | "none"` beside `run`.
@@ -126,6 +113,8 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
     reviews untagged) queues a follow-up run that can't be claimed before the cooldown ends (a
     `not_before` column that `claim_next_run` respects), chained at most a few times.
   - **"Analyze again":** an endpoint that queues a run, within the daily run limit.
+    Needed by the upload cap too: untagged reviews left by a failed run count as waiting, so an
+    entity with 5,000 of them refuses every upload (409) and nothing else starts an analysis.
   - **Show it:** the unclassified count with the entity ("120 of 1,000 reviews not analyzed yet").
   - **Open (the owner doesn't want reviews in an entity unclassified):** once the retries are spent,
     let the owner choose per import: analyze again, or remove that import's unclassified reviews.
@@ -582,3 +571,9 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`config.py`:** `anthropic_api_key` is a `SecretStr` like the other keys, so a printed or logged
   `settings` doesn't show it; callers use `.get_secret_value()`.
 - **`auth.py`:** `ALGORITHMS` is ES256 and RS256, the ones Supabase signs with (`EdDSA` dropped).
+- **`queueing.py`, `worker.py` and `routers/imports.py` (a run had no cap on its reviews):** an
+  entity may have at most `max_reviews_waiting` (5,000) reviews waiting for analysis; an upload whose
+  rows would go over is a 409 before anything is inserted, with a message for a run under way and
+  for reviews left by one that didn't finish. The worker classifies at most 5,000 in a run, oldest
+  first, noting any left over. `count_unclassified_reviews` moved to `queueing.py` for both. See
+  `docs/decisions.md` (2027-01-01). With tests.

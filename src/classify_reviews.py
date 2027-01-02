@@ -568,8 +568,10 @@ async def fetch_unprocessed(
     seed: str,
     include_processed: bool = False,
     review_ids: list[int] | None = None,
+    max_reviews: int | None = None,
 ) -> list[tuple[int, str]]:
     """Reviews with no review_themes rows. With a limit: a reproducible pseudo-random sample.
+    Without one, oldest first, at most `max_reviews` of them (the worker's cap on a run).
 
     include_processed also returns already tagged reviews, for dry-run trials of a new prompt.
     review_ids returns exactly those of the entity's reviews, tagged or not (the caller makes it a
@@ -592,6 +594,8 @@ async def fetch_unprocessed(
         query = query.order_by(func.md5(cast(Review.id, String) + seed)).limit(limit)
     else:
         query = query.order_by(Review.id)
+        if max_reviews is not None:
+            query = query.limit(max_reviews)
     return [(review_id, text) for review_id, text in (await db.execute(query)).all()]
 
 
@@ -627,8 +631,12 @@ async def run_classification(
     review_ids: list[int] | None = None,
     run: AnalysisRun | None = None,
     embedder: Embedder | None = None,
+    max_reviews: int | None = None,
 ) -> tuple[AnalysisRun, ClassificationOutcome, ThemeSet]:
     """Classify the entity's unprocessed reviews, saving each chunk as it finishes.
+
+    `max_reviews` caps the run, oldest reviews first; the rest wait for a later run, and the step's
+    notes say so.
 
     Inside a worker job, pass the job as `run`. Without one, the step gets a run of its own. With an
     `embedder`, new titles are also matched to candidates by meaning (ThemeResolver); the tokens are
@@ -653,7 +661,13 @@ async def run_classification(
     resolver = ThemeResolver(db, entity_id, run_id, None if dry_run else embedder)
     try:
         await resolver.load()
-        reviews = await fetch_unprocessed(db, entity_id, limit, seed, include_processed, review_ids)
+        # One more than the cap, to tell whether any are left over.
+        reviews = await fetch_unprocessed(
+            db, entity_id, limit, seed, include_processed, review_ids,
+            max_reviews=None if max_reviews is None else max_reviews + 1,
+        )
+        capped = max_reviews is not None and len(reviews) > max_reviews
+        reviews = reviews[:max_reviews] if capped else reviews
 
         # Reviews with almost no text skip the model and go straight to `general`.
         model_reviews = []
@@ -725,6 +739,8 @@ async def run_classification(
         )
 
     warnings = []
+    if capped:
+        warnings.append(f"More than {max_reviews:,} reviews were waiting: the oldest {max_reviews:,} were classified and the rest wait for the next analysis")
     if resolver.matches:
         warnings.append(f"{len(resolver.matches)} new titles matched an existing candidate by meaning")
     if resolver.embedding_failure:

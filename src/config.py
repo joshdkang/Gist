@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     max_upload_rows: int = 5000
     max_entities_per_user: int = 20
     max_runs_per_user_per_day: int = 20
+    # Reviews of one entity waiting for analysis (no tags yet). Uploads made while a run waits all
+    # join that run without counting against the daily limit, so without this one run could take
+    # any number of reviews. An upload that would go over it is refused before anything is
+    # inserted, and the worker classifies at most this many in a run as a safety net.
+    max_reviews_waiting: int = 5000
 
     # The chat assistant (chat.py). Chat about the public samples costs money too, so besides each
     # user's daily questions there is a ceiling on the day's spend across everyone (UTC days).

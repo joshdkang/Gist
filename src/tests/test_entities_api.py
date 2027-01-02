@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 import queueing
@@ -12,6 +12,7 @@ from models import (
     AnalysisRun,
     Import,
     Review,
+    ReviewTheme,
     RunStatus,
     RunStep,
     RunType,
@@ -194,6 +195,38 @@ async def test_upload_size_and_row_limits(upload, entity, db, monkeypatch):
     monkeypatch.setattr(settings, "max_upload_bytes", 200)
     assert (await upload(entity_id, csv_bytes(20))).status_code == 413
     assert await count(db, Review, entity_id=entity_id) == 10             # only the at-limit upload landed
+
+
+async def test_uploads_are_refused_past_the_reviews_waiting_for_analysis(upload, entity, db, monkeypatch):
+    entity_id = entity["id"]
+    monkeypatch.setattr(settings, "max_reviews_waiting", ENOUGH + 10)
+    first = (await upload(entity_id, csv_bytes(ENOUGH))).json()               # queues a run
+    assert first["analysis"]["run"]["status"] == "queued"
+
+    refused = await upload(entity_id, csv_bytes(11, start=1000))
+    assert refused.status_code == 409
+    detail = refused.json()["detail"]
+    assert f"{ENOUGH} reviews are still waiting for the analysis under way" in detail
+    assert "at most 10 rows now" in detail
+    assert await count(db, Review, entity_id=entity_id) == ENOUGH             # nothing inserted
+    assert await count(db, Import, entity_id=entity_id) == 1                  # not even the import row
+
+    assert (await upload(entity_id, csv_bytes(10, start=1000))).status_code == 201   # exactly at the cap
+
+    # With no run going, the reviews left over are from an analysis that didn't finish.
+    await db.execute(update(AnalysisRun).where(AnalysisRun.entity_id == entity_id).values(status=RunStatus.FAILED))
+    await db.commit()
+    detail = (await upload(entity_id, csv_bytes(1, start=2000))).json()["detail"]
+    assert f"{ENOUGH + 10} reviews from earlier uploads have not been analyzed yet" in detail
+    assert detail.endswith("Upload the file once they have been.")            # no room left
+
+    # Classified reviews don't count: tag every review and the same file fits.
+    general = await db.scalar(select(Theme.id).where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.GENERAL))
+    review_ids = (await db.scalars(select(Review.id).where(Review.entity_id == entity_id))).all()
+    await db.execute(insert(ReviewTheme), [{"review_id": review_id, "theme_id": general, "run_id": first["analysis"]["run"]["id"]}
+                                           for review_id in review_ids])
+    await db.commit()
+    assert (await upload(entity_id, csv_bytes(1, start=2000))).status_code == 201
 
 
 # --- upload and the analysis queue -----------------------------------------------------------
