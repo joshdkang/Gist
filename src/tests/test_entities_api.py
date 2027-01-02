@@ -69,7 +69,7 @@ async def count(db, model, **filters) -> int:
 @pytest.mark.parametrize("method,path", [
     ("POST", "/entities"), ("GET", "/entities"), ("GET", "/entities/1"), ("PATCH", "/entities/1"),
     ("DELETE", "/entities/1"), ("POST", "/entities/1/imports"), ("GET", "/entities/1/imports"),
-    ("GET", "/entities/1/runs"), ("GET", "/entities/1/runs/1"), ("POST", "/entities/1/runs/1/cancel"),
+    ("GET", "/entities/1/runs"), ("GET", "/entities/1/runs/1"), ("POST", "/entities/1/runs/1/cancel"), ("POST", "/entities/1/runs"),
     ("GET", "/entities/1/themes"),
 ])
 async def test_every_endpoint_needs_a_sign_in(call, method, path):
@@ -391,6 +391,58 @@ async def test_only_the_owner_cancels_and_only_this_entitys_runs(upload, call, e
     refused = await call("POST", f"/entities/{public_entity.id}/runs/{public_run.id}/cancel")
     assert refused.status_code == 403                                  # readable, but not theirs
     assert (await db.get(AnalysisRun, run_id, populate_existing=True)).status == RunStatus.QUEUED
+
+
+async def test_analyze_again_queues_a_run_for_the_reviews_left_waiting(upload, call, entity, db, alice):
+    entity_id = entity["id"]
+    path = f"/entities/{entity_id}/runs"
+    run_id = (await upload(entity_id, csv_bytes(ENOUGH))).json()["analysis"]["run"]["id"]
+    reused = (await call("POST", path)).json()
+    assert reused["run"]["id"] == run_id and reused["reused"]                # one is already waiting
+
+    await call("POST", f"/entities/{entity_id}/runs/{run_id}/cancel")
+    queued = await call("POST", path)
+    assert queued.status_code == 200
+    body = queued.json()
+    assert body["run"]["status"] == "queued" and body["run"]["id"] != run_id and not body["reused"]
+    assert (await db.get(AnalysisRun, body["run"]["id"])).requested_by == alice.id
+
+
+async def test_analyze_again_refuses_a_run_that_would_do_nothing(upload, call, entity, db):
+    entity_id = entity["id"]
+    path = f"/entities/{entity_id}/runs"
+    nothing = await call("POST", path)                                       # no reviews at all
+    assert nothing.status_code == 409 and "nothing to analyze again" in nothing.json()["detail"]
+
+    await upload(entity_id, csv_bytes(20))                                   # under MIN_SAMPLE_SIZE
+    small = await call("POST", path)
+    assert small.status_code == 409 and f"{MIN_SAMPLE_SIZE} reviews; it has 20" in small.json()["detail"]
+
+    # A failed discover step within the hour: the worker would skip it, so no run is queued.
+    run_id = (await upload(entity_id, csv_bytes(ENOUGH, start=100))).json()["analysis"]["run"]["id"]
+    await db.execute(update(AnalysisRun).where(AnalysisRun.id == run_id).values(status=RunStatus.FAILED))
+    db.add(RunStep(run_id=run_id, kind=StepKind.DISCOVER, status=StepStatus.FAILED,
+                   completed_at=func.now(), error="discover failed"))
+    await db.commit()
+    cooling = await call("POST", path)
+    assert cooling.status_code == 409
+    assert "The discover step failed at" in cooling.json()["detail"] and "tried again after" in cooling.json()["detail"]
+    assert await count(db, AnalysisRun, entity_id=entity_id, status=RunStatus.QUEUED) == 0
+
+    # Once themes exist, it is the classify step's failure that counts, not discovery's.
+    db.add(Theme(entity_id=entity_id, kind=ThemeKind.ESTABLISHED, name="Service", description="About service."))
+    await db.commit()
+    assert (await call("POST", path)).status_code == 200
+
+
+async def test_analyze_again_is_for_the_owner_within_the_daily_limit(upload, call, entity, bob, public_entity, monkeypatch):
+    entity_id = entity["id"]
+    run_id = (await upload(entity_id, csv_bytes(ENOUGH))).json()["analysis"]["run"]["id"]
+    await call("POST", f"/entities/{entity_id}/runs/{run_id}/cancel")
+    assert (await call("POST", f"/entities/{entity_id}/runs", person=bob)).status_code == 404
+    assert (await call("POST", f"/entities/{public_entity.id}/runs")).status_code == 403
+    monkeypatch.setattr(settings, "max_runs_per_user_per_day", 1)          # the cancelled run counts
+    assert (await call("POST", f"/entities/{entity_id}/runs")).status_code == 429
 
 
 async def test_a_run_of_another_entity_is_not_found(upload, call, entity, db):

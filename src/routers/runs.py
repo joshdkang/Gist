@@ -5,9 +5,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from access import get_owned_entity, get_readable_entity
+from auth import get_current_user
+from config import settings
 from database import get_db
-from models import AnalysisRun, Entity, RunStatus, RunStep
-from schemas import RunDetail, RunOut, StepOut
+from models import AnalysisRun, Entity, RunStatus, RunStep, User
+from queueing import count_runs_today, queue_reanalysis
+from schemas import AnalysisQueued, RunDetail, RunOut, StepOut
 
 router = APIRouter(prefix="/entities/{entity_id}/runs", tags=["runs"])
 
@@ -33,6 +36,29 @@ async def list_runs(
         query = query.where(AnalysisRun.status == run_status)
     runs = await db.scalars(query.order_by(AnalysisRun.id.desc()).limit(limit))
     return list(runs)
+
+
+@router.post("", response_model=AnalysisQueued)
+async def analyze_again(
+    entity: Entity = Depends(get_owned_entity),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Queue an analysis of the reviews a run left unanalyzed, without an upload ("Analyze again").
+
+    For the owner, within the daily run limit (429). A 409 says why a run would do nothing: no
+    review waiting, too few reviews to discover themes, or the step it needs failed within the
+    hour. A run already queued is returned (`reused`).
+    """
+    if await count_runs_today(db, user.id) >= settings.max_runs_per_user_per_day:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"You have used your {settings.max_runs_per_user_per_day} analysis runs for the last 24 hours.",
+        )
+    outcome = await queue_reanalysis(db, entity, user.id)
+    if outcome.run is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, outcome.message)
+    return AnalysisQueued(run=RunOut.model_validate(outcome.run), reused=outcome.reused, message=outcome.message)
 
 
 @router.get("/{run_id}", response_model=RunDetail)

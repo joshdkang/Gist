@@ -3440,3 +3440,22 @@ the request from the run history. Run status is stored as a plain string, so no 
 - Its reviews stay, waiting for the run the next upload queues. With the upload cap, an entity with
   5,000 reviews waiting refuses that upload, the same stuck case as a failed run; the planned
   "Analyze again" and discard endpoints are the way out.
+
+### Analyze again (2027-01-01)
+
+Reviews that a failed or cancelled run left without tags were analysed only when the owner uploaded
+more, and with the upload cap an entity with 5,000 of them waiting refused every upload. The owner
+can now queue an analysis without an upload (`POST /entities/{id}/runs`, the "Analyze again" button
+on the failed-run banner). It counts toward the daily run limit like any run, and reuses a run
+already waiting.
+
+It refuses a run that would do nothing, using the worker's own tests, because such a run would still
+use one of the day's runs: no review without tags; themes never discovered and fewer than 125
+reviews; or the step the run needs (discover when themes were never discovered, otherwise classify)
+failed within the hour, which the worker would skip. The refusal gives the time it can be tried
+again. The cooldown check (`recent_failure`) moved from the worker to `tracking.py` so both use one
+definition.
+
+Only untagged reviews count as work. A run that failed later (consolidating, say) has nothing
+waiting, so Analyze again refuses; those steps are tried again with the next upload's run, and the
+automatic retry planned in `docs/review_notes.md` would cover them.

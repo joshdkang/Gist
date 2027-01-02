@@ -34,7 +34,7 @@ import asyncio
 import logging
 import sys
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from anthropic import AsyncAnthropic
 from sqlalchemy import exists, func, or_, select, update
@@ -75,12 +75,18 @@ from models import (
     StepStatus,
 )
 from queueing import count_unclassified_reviews
-from tracking import STALE_AFTER, begin_step, start_heartbeat, stop_heartbeat
+from tracking import (
+    FAILED_STEP_COOLDOWN,
+    STALE_AFTER,
+    begin_step,
+    recent_failure,
+    start_heartbeat,
+    stop_heartbeat,
+)
 
 logger = logging.getLogger("worker")
 
 POLL_SECONDS = 5
-FAILED_STEP_COOLDOWN = timedelta(hours=1)
 # Claims of one run. Its worker stopping is no failure of the job, so the job is queued again and
 # its interrupted step redone at once; but a job that stops its worker every time (out of memory,
 # say) must not go round forever, paying for model work each time.
@@ -176,33 +182,6 @@ async def recover_stale_runs(db: AsyncSession) -> int:
             logger.warning("Run %s lost its worker; marked failed.", run.id)
     await db.commit()
     return len(stale)
-
-
-async def recent_failure(db: AsyncSession, entity_id: int, kind: StepKind) -> RunStep | None:
-    """The entity's latest step of this kind, if it failed less than the cooldown ago.
-
-    Only steps that finished on their own count: a step interrupted by a stopped worker is passed
-    over, so the step before it decides.
-    """
-    latest = await db.scalar(
-        select(RunStep)
-        .join(AnalysisRun, AnalysisRun.id == RunStep.run_id)
-        .where(
-            AnalysisRun.entity_id == entity_id,
-            RunStep.kind == kind,
-            RunStep.status.in_((StepStatus.SUCCEEDED, StepStatus.FAILED)),
-        )
-        .order_by(RunStep.id.desc())
-        .limit(1)
-    )
-    if (
-        latest is not None
-        and latest.status == StepStatus.FAILED
-        and latest.completed_at is not None
-        and latest.completed_at > datetime.now(UTC) - FAILED_STEP_COOLDOWN
-    ):
-        return latest
-    return None
 
 
 async def mark_step_failed(db: AsyncSession, run_id: int, kind: StepKind, error: BaseException) -> None:

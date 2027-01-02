@@ -18,9 +18,20 @@ from sqlalchemy import and_, exists, func, not_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from discover_themes import MIN_SAMPLE_SIZE
-from models import AnalysisRun, Entity, Review, ReviewTheme, RunStatus, RunStep, RunType, Theme, ThemeKind
-from tracking import UNSAVED_OUTCOMES
+from discover_themes import MIN_SAMPLE_SIZE, discovery_saved, has_established_themes
+from models import (
+    AnalysisRun,
+    Entity,
+    Review,
+    ReviewTheme,
+    RunStatus,
+    RunStep,
+    RunType,
+    StepKind,
+    Theme,
+    ThemeKind,
+)
+from tracking import FAILED_STEP_COOLDOWN, UNSAVED_OUTCOMES, recent_failure
 
 ACTIVE_STATUSES = (RunStatus.QUEUED, RunStatus.RUNNING)
 
@@ -155,5 +166,51 @@ async def queue_analysis(
         if waiting is not None
         else await queue_run(session, entity.id, user_id)
     )
+    await session.commit()
+    return outcome
+
+
+async def queue_reanalysis(session: AsyncSession, entity: Entity, user_id: uuid.UUID) -> QueueOutcome:
+    """Queue an analysis without an upload ("Analyze again"), for reviews a run left unanalyzed (it
+    failed, or was cancelled). Commits. Returns no run, with the reason, when a run would do nothing:
+    - no review is waiting (every review has tags);
+    - themes were never discovered and the entity has fewer than MIN_SAMPLE_SIZE reviews;
+    - the step the run needs (discover, or else classify) failed within FAILED_STEP_COOLDOWN, so
+      the worker would skip it, and the run would do nothing but use one of the day's runs.
+    These are the worker's own tests (worker.analyze), so a run queued here has work it will do.
+    A run already waiting is reused, as an upload does.
+    """
+    waiting = await count_unclassified_reviews(session, entity.id)
+    if waiting == 0:
+        return QueueOutcome(None, message="Every review has been analyzed, so there is nothing to analyze again.")
+    queued = await find_queued_run(session, entity.id)
+    if queued is not None:
+        return QueueOutcome(queued, reused=True, message="Analysis is already queued for this entity.")
+
+    needs_discovery = not await has_established_themes(session, entity.id) and not await discovery_saved(
+        session, entity.id
+    )
+    if needs_discovery:
+        review_count = await session.scalar(
+            select(func.count()).select_from(Review).where(Review.entity_id == entity.id)
+        )
+        if review_count < MIN_SAMPLE_SIZE:
+            return QueueOutcome(
+                None,
+                message=f"Themes can be discovered once the entity has {MIN_SAMPLE_SIZE} reviews; it has {review_count}.",
+            )
+    step = StepKind.DISCOVER if needs_discovery else StepKind.CLASSIFY
+    failed = await recent_failure(session, entity.id, step)
+    if failed is not None:
+        retry_at = failed.completed_at + FAILED_STEP_COOLDOWN
+        return QueueOutcome(
+            None,
+            message=(
+                f"The {step.value} step failed at {failed.completed_at:%H:%M} UTC; "
+                f"it can be tried again after {retry_at:%H:%M} UTC."
+            ),
+        )
+
+    outcome = await queue_run(session, entity.id, user_id)
     await session.commit()
     return outcome

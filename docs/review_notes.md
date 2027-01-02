@@ -108,9 +108,7 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   - **Automatic retry with a hard limit:** a job that ends with work left (a step failed or skipped,
     reviews untagged) queues a follow-up run that can't be claimed before the cooldown ends (a
     `not_before` column that `claim_next_run` respects), chained at most a few times.
-  - **"Analyze again":** an endpoint that queues a run, within the daily run limit.
-    Needed by the upload cap too: untagged reviews left by a failed run count as waiting, so an
-    entity with 5,000 of them refuses every upload (409) and nothing else starts an analysis.
+  - **"Analyze again":** done (see Fixed).
   - **Show it:** the unclassified count with the entity ("120 of 1,000 reviews not analyzed yet").
   - **Open (the owner doesn't want reviews in an entity unclassified):** once the retries are spent,
     let the owner choose per import: analyze again, or remove that import's unclassified reviews.
@@ -593,3 +591,12 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   never the latest run) and still counts toward the daily limit. The run banner has the owner's
   Cancel button. Cancelling leaves the reviews waiting, so with 5,000 waiting it leads to the upload
   cap's stuck case, like a failed run ("Analyze again" and the discard, above). With tests.
+- **Runs (`queueing.py`, `routers/runs.py`, `tracking.py`): "Analyze again".** Only an upload queued
+  an analysis, so reviews a failed or cancelled run left without tags waited for the next upload,
+  and with 5,000 of them waiting every upload was refused. `POST /entities/{id}/runs` (owner, daily
+  limit) queues an `analyze` run through `queue_reanalysis`, reusing a waiting one, and refuses with
+  409 a run that would do nothing: no review waiting, under 125 reviews before discovery, or the
+  step it needs (discover, or else classify) failed within the hour, which the worker would skip.
+  `recent_failure` and `FAILED_STEP_COOLDOWN` moved from `worker.py` to `tracking.py` for both. The
+  failed-run banner has the owner's Analyze again button. With tests. Still open from the
+  unfinished-work note: the discard, showing the unanalyzed count, and the automatic retry.

@@ -14,7 +14,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 HEARTBEAT_INTERVAL = timedelta(seconds=15)
 STALE_AFTER = timedelta(minutes=2)  # several missed beats
+# A step that failed isn't tried again for this long (the worker skips it; "Analyze again" refuses),
+# so a step that keeps failing doesn't cost money on every job.
+FAILED_STEP_COOLDOWN = timedelta(hours=1)
 
 # A script that does one step makes a run of the matching type.
 RUN_TYPE_FOR_STEP = {
@@ -203,3 +206,30 @@ async def set_step_outcome(db: AsyncSession, run_id: int, kind: StepKind, outcom
     await db.execute(
         update(RunStep).where(RunStep.run_id == run_id, RunStep.kind == kind).values(outcome=outcome)
     )
+
+
+async def recent_failure(db: AsyncSession, entity_id: int, kind: StepKind) -> RunStep | None:
+    """The entity's latest step of this kind, if it failed less than the cooldown ago.
+
+    Only steps that finished on their own count: a step interrupted by a stopped worker is passed
+    over, so the step before it decides.
+    """
+    latest = await db.scalar(
+        select(RunStep)
+        .join(AnalysisRun, AnalysisRun.id == RunStep.run_id)
+        .where(
+            AnalysisRun.entity_id == entity_id,
+            RunStep.kind == kind,
+            RunStep.status.in_((StepStatus.SUCCEEDED, StepStatus.FAILED)),
+        )
+        .order_by(RunStep.id.desc())
+        .limit(1)
+    )
+    if (
+        latest is not None
+        and latest.status == StepStatus.FAILED
+        and latest.completed_at is not None
+        and latest.completed_at > datetime.now(UTC) - FAILED_STEP_COOLDOWN
+    ):
+        return latest
+    return None
