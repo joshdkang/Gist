@@ -204,7 +204,7 @@ async def judgement_for(study: Study, report_path: Path, key: dict, rejudge: boo
         if saved["pairs"] == fingerprint:
             return pairs, {int(number): judged for number, judged in saved["judgements"].items()}
         print(f"  {saved_path.name} was judged on other pairs; judging again")
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     usage = discover.TokenUsage()
     batches: list[list[Pair]] = []
     for pair in pairs:

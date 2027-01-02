@@ -355,7 +355,7 @@ async def make_key(study: Study, themes_report: Path, set_name: str) -> None:
         raise SystemExit(f"{path.name} exists; not overwritten (it may hold corrections).")
     codebook = cb.loaded_codebook(study)
     label_set = cb.checked_labels(study, set_name)
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     covers = await cb.judgement_for(client, study, codebook, themes_report, rejudge=False)
     report = json.loads(themes_report.read_text(encoding="utf-8"))
     key = draft_key(codebook, label_set, covers)

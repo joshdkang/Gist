@@ -10,6 +10,7 @@ An entity has at most one waiting and one running run, enforced by partial uniqu
 what makes reuse safe when two uploads arrive together: the second insert fails and the endpoint
 returns the first upload's run.
 """
+import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -47,7 +48,7 @@ class QueueOutcome:
     message: str | None = None
 
 
-async def count_runs_today(session: AsyncSession, user_id) -> int:
+async def count_runs_today(session: AsyncSession, user_id: uuid.UUID) -> int:
     """Runs this user requested in the last 24 hours, whatever their outcome."""
     return await session.scalar(
         select(func.count())
@@ -65,7 +66,17 @@ async def find_queued_run(session: AsyncSession, entity_id: int) -> AnalysisRun 
     )
 
 
-async def queue_run(session: AsyncSession, entity_id: int, user_id) -> QueueOutcome:
+QUEUED_INDEX = "uq_analysis_runs_entity_queued"  # at most one waiting run per entity
+
+
+def is_queued_conflict(error: IntegrityError) -> bool:
+    """The insert broke the one-waiting-run index, rather than something else such as a deleted entity."""
+    return QUEUED_INDEX in str(error.orig)
+
+
+async def queue_run(
+    session: AsyncSession, entity_id: int, user_id: uuid.UUID | None, *, retry: bool = True
+) -> QueueOutcome:
     """Insert a queued job, or return the one already waiting if another upload got there first."""
     try:
         async with session.begin_nested():
@@ -74,16 +85,23 @@ async def queue_run(session: AsyncSession, entity_id: int, user_id) -> QueueOutc
             )
             session.add(run)
             await session.flush()
-    except IntegrityError:
+    except IntegrityError as error:
+        # Only a clash with another waiting run is expected. Anything else (the entity deleted
+        # during the upload, say) would fail the same way every time, so it is raised.
+        if not is_queued_conflict(error):
+            raise
         waiting = await find_queued_run(session, entity_id)
-        if waiting is None:  # it was claimed in between; queue ours behind it
-            return await queue_run(session, entity_id, user_id)
+        if waiting is None:
+            # It was claimed in between; queue ours behind it, once. A second clash is raised.
+            if not retry:
+                raise
+            return await queue_run(session, entity_id, user_id, retry=False)
         return QueueOutcome(waiting, reused=True, message="Analysis was already queued for this entity.")
     return QueueOutcome(run)
 
 
 async def queue_analysis(
-    session: AsyncSession, entity: Entity, user_id, reviews_inserted: int
+    session: AsyncSession, entity: Entity, user_id: uuid.UUID | None, reviews_inserted: int
 ) -> QueueOutcome:
     """Make sure a job is waiting to analyze the upload, and commit. Returns what happened and why."""
     if reviews_inserted == 0:

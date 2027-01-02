@@ -590,7 +590,7 @@ async def main(
 ) -> None:
     from group_items import PROMPT_VERSION as GROUP_PROMPT_VERSION, grouping_report, run_grouping
 
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     async with async_session_maker() as db:
         entity = await db.get(Entity, entity_id)
         if entity is None:

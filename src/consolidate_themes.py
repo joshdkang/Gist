@@ -644,7 +644,7 @@ def print_summary(summary: ApplySummary) -> None:
 
 
 async def main(entity_id: int, force: bool, dry_run: bool, promote: bool) -> None:
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     async with async_session_maker() as db:
         entity = await db.get(Entity, entity_id)
         if entity is None:
@@ -692,7 +692,7 @@ async def show_status(entity_id: int) -> None:
 
 async def promote_only(entity_id: int) -> None:
     """Promote candidates that pass the threshold, without consolidating (no grouping call)."""
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     async with async_session_maker() as db:
         if await db.get(Entity, entity_id) is None:
             raise SystemExit(f"No entity with id {entity_id}")
@@ -724,7 +724,7 @@ async def apply_report(report_path: Path, promote: bool) -> None:
         validate_result(result, candidates, await entity_theme_names(db, entity_id))
         summary = await apply_consolidation(db, run_id, result)
         await describe_and_promote(
-            db, AsyncAnthropic(api_key=settings.anthropic_api_key), entity_id, summary, promote
+            db, AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value()), entity_id, summary, promote
         )
         print_summary(summary)
     await engine.dispose()

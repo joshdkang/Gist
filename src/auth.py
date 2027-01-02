@@ -29,7 +29,7 @@ from models import User
 
 logger = logging.getLogger(__name__)
 
-ALGORITHMS = ["ES256", "RS256", "EdDSA"]  # asymmetric only
+ALGORITHMS = ["ES256", "RS256"]  # asymmetric only: the algorithms Supabase signs with
 AUDIENCE = "authenticated"  # the audience of a signed-in user's access token
 LEEWAY_SECONDS = 10  # clock difference tolerated when checking exp
 JWKS_CACHE_SECONDS = 3600

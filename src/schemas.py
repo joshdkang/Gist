@@ -67,6 +67,16 @@ class EntityUpdate(EntityFields):
     """Every field is optional. A field that is left out is unchanged; a description of null clears it."""
 
 
+class UserOut(BaseModel):
+    """The signed-in user, from `/me`."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    display_name: str | None
+    created_at: datetime
+
+
 class RunOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -343,7 +343,7 @@ async def refine_description(
 
 
 async def main(entity_id: int, model: str, refine_names: list[str] | None) -> None:
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     async with async_session_maker() as db:
         if await db.get(Entity, entity_id) is None:
             raise SystemExit(f"No entity with id {entity_id}")

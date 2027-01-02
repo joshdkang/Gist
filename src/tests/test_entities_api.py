@@ -250,6 +250,14 @@ async def test_losing_the_race_to_queue_reuses_the_winner(upload, entity, db, al
     assert await count(db, AnalysisRun, entity_id=entity_id, status=RunStatus.QUEUED) == 1
 
 
+async def test_queueing_for_a_deleted_entity_fails_at_once(entity, db, alice):
+    # Only a clash with the waiting run is retried; a foreign-key violation used to repeat until
+    # RecursionError. The nested transaction leaves the session usable afterwards.
+    with pytest.raises(IntegrityError, match="foreign key"):
+        await queueing.queue_run(db, entity["id"] + 10_000_000, alice.id)
+    assert await count(db, AnalysisRun, entity_id=entity["id"]) == 0
+
+
 async def test_an_entity_has_at_most_one_running_run(entity, db):
     db.add(AnalysisRun(entity_id=entity["id"], type=RunType.CLASSIFY, status=RunStatus.RUNNING))
     await db.commit()

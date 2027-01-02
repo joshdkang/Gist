@@ -411,15 +411,26 @@ async def process_run(db: AsyncSession, client: AsyncAnthropic, run: AnalysisRun
 
 
 async def run_worker(client: AsyncAnthropic, *, once: bool = False, poll_seconds: float = POLL_SECONDS) -> None:
-    """Claim and process runs until stopped. With `once`, stop when the queue is empty."""
+    """Claim and process runs until stopped. With `once`, stop when the queue is empty.
+
+    An error outside a run (a dropped database connection, or an upload queueing a run between
+    recovery's check and its commit) is logged and the loop carries on after the usual wait, so one
+    bad moment doesn't stop the worker. A run that was being processed is left running, and its
+    heartbeat going stale gets it recovered. With `once` the error is raised, so a script sees it.
+    """
     while True:
-        async with async_session_maker() as db:
-            await recover_stale_runs(db)
-            run = await claim_next_run(db)
-            if run is not None:
-                logger.info("Run %s: analyzing entity %s", run.id, run.entity_id)
-                await process_run(db, client, run)
-                continue
+        try:
+            async with async_session_maker() as db:
+                await recover_stale_runs(db)
+                run = await claim_next_run(db)
+                if run is not None:
+                    logger.info("Run %s: analyzing entity %s", run.id, run.entity_id)
+                    await process_run(db, client, run)
+                    continue
+        except Exception:
+            if once:
+                raise
+            logger.exception("The worker loop failed; trying again in %s seconds", poll_seconds)
         if once:
             return
         await asyncio.sleep(poll_seconds)
@@ -429,7 +440,7 @@ async def main(once: bool) -> None:
     # The SDK waits (honoring the retry-after header, else backing off up to 8 seconds) and retries a
     # 429 or a server error. The default of 2 retries gave up after about 2 seconds, which is shorter
     # than the rate limit's window, so a step could fail on a limit that clears in seconds.
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key, max_retries=8)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value(), max_retries=8)
     try:
         await run_worker(client, once=once)
     finally:

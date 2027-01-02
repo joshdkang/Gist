@@ -22,7 +22,7 @@ async def create_entity(
     is_public: bool = False,
     metadata: dict[str, Any] | None = None,
 ) -> Entity:
-    """Create an entity together with its two system themes, so "exactly one of each" always holds."""
+    """Create an entity together with its `general` theme, so every entity has exactly one."""
     entity = Entity(
         name=name,
         description=description,

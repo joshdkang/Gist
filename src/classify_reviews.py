@@ -852,7 +852,7 @@ async def main(
     include_processed: bool,
     review_ids: list[int] | None = None,
 ) -> None:
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     async with async_session_maker() as db:
         entity = await db.get(Entity, entity_id)
         if entity is None:

@@ -67,7 +67,12 @@ async def upload(
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The file must be UTF-8 text.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            # Excel's "CSV (Comma delimited)" is usually Windows-1252. Guessing an encoding would
+            # mangle some text without a word, so say how to save the file instead.
+            'The file must be UTF-8 text. In Excel, use "Save As" and choose "CSV UTF-8 (Comma delimited)".',
+        )
 
     # Count the rows first so a file over the limit is refused before anything is inserted.
     try:

@@ -675,4 +675,4 @@ def keep_citations(text: str, allowed: set[int]) -> tuple[str, list[int], list[i
 
 
 def configured_client() -> AsyncAnthropic:
-    return AsyncAnthropic(api_key=settings.anthropic_api_key)
+    return AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())

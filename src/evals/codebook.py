@@ -397,7 +397,7 @@ async def propose(study: Study, set_names: list[str]) -> None:
         return
     print(f"Asking {MODEL} to place {len(new_topics)} topics ({len(codebook.entries)} entries so far)...")
     usage = discover.TokenUsage()
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     proposal = await propose_entries(client, study.subject, codebook, new_topics, mentions, usage)
     added = apply_proposal(codebook, proposal, new_topics)
     write_codebook(codebook, label_sets, path)
@@ -697,7 +697,7 @@ async def score(study: Study, report_paths: list[Path], set_name: str, rejudge: 
     if unmapped:
         print(f"Note: {len(unmapped)} of the {set_name} set's topics aren't in the codebook and are left out "
               f"(run propose --sets {' '.join(sorted(set(study.sets[:1]) | {set_name}))}).")
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     rows = []
     for report_path in report_paths:
         print(f"\n{report_path.name}")

@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     database_url: str
-    anthropic_api_key: str
+    anthropic_api_key: SecretStr
     # The Supabase project URL, such as https://abcdefgh.supabase.co. If it isn't set, it is taken
     # from a direct database URL (db.<project>.supabase.co). Set it when DATABASE_URL points at the
     # connection pooler, whose host doesn't contain the project.

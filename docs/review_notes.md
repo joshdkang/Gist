@@ -12,14 +12,6 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`ingestion.py`:** dates and ratings that don't parse are stored as null without a word (US
   dates without `date_format` give an entity with no trends). Count them on the import record and
   show them after the upload.
-- **`routers/imports.py` (deployment):** the 5 MB limit is checked after the whole request has
-  arrived: Starlette receives the full multipart body first (1 MB in memory, the rest spooled to
-  disk), so a 2 GB upload uses bandwidth, disk and time before it is refused. Limit the request
-  size in front of the API (the proxy or load balancer), or refuse a `Content-Length` over about
-  6 MB in a middleware before the body is read.
-- **`routers/imports.py` (later):** a Windows Excel "CSV (Comma delimited)" file is usually
-  Windows-1252, not UTF-8, and is refused with "The file must be UTF-8 text." Refusing is right
-  (guessing encodings mangles text), but the message should say what to do: save it as "CSV UTF-8".
 - **`queueing.py` and `worker.py` (cost):** a run has no cap on the reviews it analyses. While a run
   waits, every upload coalesces into it without counting against the daily run limit, and the
   worker's classify step (and the items step after it) takes every unclassified review. Ten
@@ -33,11 +25,6 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   bounds a run's cost and the rate reviews accumulate (at most 20 runs × 5,000 a day per user).
   Keep a 5,000-review cap in the worker's selection as a safety net. A cap on an entity's total
   reviews is a separate, later decision.
-- **`queueing.py`:** `queue_run` treats every `IntegrityError` as "another upload queued first"
-  and calls itself again. A foreign-key violation (the owner deleting the entity during an upload)
-  repeats forever, a database round trip each, until `RecursionError` and a 500. Retry once, or
-  only when the error names `uq_analysis_runs_entity_queued`.
-- **`queueing.py`:** the `user_id` parameters have no type hint (`uuid.UUID`).
 - **`queueing.py`, `schemas.py` and the upload page:** `QueueOutcome.reused` names the mechanism
   (an existing row was returned), not the meaning, and clients rebuild three cases from two fields
   (`run` null, `reused`). Replace both with `action: "queued" | "joined" | "none"` beside `run`.
@@ -49,26 +36,15 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   is refused (409) while one is queued or running. A user can't take back an analysis queued by
   mistake, and without a worker an entity can't be deleted at all. Add a cancel for a queued run
   (the owner; a running one finishes or fails).
-- **`entities.py`:** the docstring says "two system themes"; there is one (`general`).
 - **Supabase Auth settings:** keep "Confirm email" on. `auth.py` trusts the token's email without
   checking that it was confirmed, so with confirmation off a user could claim an address they
   don't own and take it from its real owner, who would then get a 409 on sign-in.
-- **`tests/`:** test that the verifier refuses bad tokens: expired, wrong issuer, wrong audience,
-  `alg: HS256` and `alg: none`, anonymous, no email, a subject that isn't a UUID. Only a missing
-  token is tested now, and this is the most security-critical code.
-- **`main.py`:** check at startup that `SUPABASE_URL` is set (in the lifespan), so a deployment
-  missing it refuses to start instead of failing on the first request. `auth.py` builds the
-  verifier lazily, which keeps `import auth` cheap, but defers the error.
 - **Supabase API settings:** turn the Data API off, or take `public` out of its exposed schemas.
   Nothing uses it (the frontend uses only Supabase Auth; every read goes through FastAPI), and
   then RLS and the revoked grants are a second wall rather than the only one. Supabase grants
   `anon` and `authenticated` access to every new table by default, so today one migration that
   forgets the revoke exposes a table until `check_rls.py` runs. Keep RLS and the check either way.
 - **CI:** run `python check_rls.py` after `alembic upgrade head` (it exits 1 on a problem).
-- **`main.py`:** add a `/health` endpoint for the container service's health checks.
-- **`database.py`:** `pool_pre_ping=True`, so a connection the database or a proxy has dropped is
-  replaced instead of failing a request; and, if `DATABASE_URL` uses Supabase's transaction pooler,
-  turn off asyncpg's prepared statement cache (`statement_cache_size=0`), which the pooler breaks.
 - **`config.py`:** decide `chat_daily_spend_ceiling_usd` for production: it caps what all users'
   chat can cost in a day.
 - **`worker.py` (deployment, rate limits):** `CONCURRENCY` (3 chunks at once) is per process and was
@@ -80,10 +56,6 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   loop blocked) from having its run queued again and claimed by another worker while it still
   works; both would then do the same steps. The usual guard is a fencing token: a claim number on
   the run, with each write refused when its number is stale. Unlikely with one worker.
-- **`worker.py` (`run_worker`):** has no error handling, so an exception from `recover_stale_runs` or
-  `claim_next_run` ends the process: a dropped database connection, or an upload queueing a run
-  between recovery's "has a waiting run" check and its commit (the unique index then refuses the
-  requeue). Log the error, sleep and carry on.
 - **`tracking.py` (deployment):** set `HEARTBEAT_INTERVAL` (15 s) and `STALE_AFTER` (2 min) for the
   container service. `STALE_AFTER` must stay well above the longest pause a live worker can have
   between beats (CPU throttling, a slow database, the event loop blocked by one long synchronous
@@ -105,15 +77,10 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 
 ## Smaller
 
-- **`config.py`:** `anthropic_api_key` is a plain `str`, unlike the other secrets (`SecretStr`), so
-  it would show in a printed or logged `settings`.
 - **`check_rls.py`:** checks only ordinary tables (`relkind = 'r'`). A view in `public` would run
   with its owner's rights, bypassing RLS, and functions in `public` are callable through the Data
   API's `/rpc/`. There are none today; if any are added, extend the check (or turn the Data API
   off, above).
-- **`main.py`:** `/me` has no `response_model`, so its response shape isn't declared or documented.
-- **`auth.py`:** drop `EdDSA` from `ALGORITHMS`: Supabase issues ES256 or RS256 tokens. Not a
-  security gain (a token only verifies against a key the project publishes); the list is tidier.
 - **Endpoints called directly** (by `routers/exports.py` and `chat_tools.py`): every parameter
   must be passed, because a parameter left out keeps its `Query(...)` object as its value. This
   caused a bug once (`item_sentiment`). A test calling each wrapped endpoint through its caller
@@ -308,12 +275,6 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
 - **`embed_reviews.py` (one entity's failure stops the rest):** with `--public` (or several IDs) an
   exception leaves the loop, so later entities aren't tried. Fair when Voyage is down, not for a
   problem with one entity. Fix: catch per entity, print it, carry on, and exit non-zero at the end.
-- **`theme_stats.py` and `database.py` (periods depend on the session's time zone):** `review_date`
-  is `timestamptz`, and `date_trunc` on one cuts in the database session's time zone. That is UTC
-  today (the server's default), matching ingestion's "assume UTC", but a database set to a local
-  zone would move reviews near midnight into neighbouring weeks, months or years, in the trends,
-  the period filter and the comparison alike. Fix: set it in code, with
-  `connect_args={"server_settings": {"timezone": "UTC"}}` on the engine.
 - **`theme_stats.py` (dead code):** `theme_sentiment_counts` (with `since` and `until`) has no
   callers; `theme_sentiment_counts_by` replaced it. Remove it and its mention in `CLAUDE.md`.
 - **`theme_stats.py` (two copies of the sentiment rule):** `combine_sentiments` (Python) and
@@ -591,3 +552,33 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   The entity delete now removes its conversations' text as a conversation delete does
   (`remove_conversations`, shared by both), and the foreign key sets `entity_id` to null instead of
   deleting the rows (migration `b2d6f8a3c917`); with a test.
+
+- **`routers/imports.py` and `main.py` (upload size before the body is read):** a
+  `RequestSizeLimit` middleware refuses a declared `Content-Length` over the upload limit plus 1 MB
+  (413) and a chunked body with no declared length (411) before any of it is read. It sits inside
+  CORS, so the browser can read the refusal. Still limit request size at the proxy or load balancer
+  when deploying. With tests.
+- **`routers/imports.py` (the encoding message):** a file that isn't UTF-8 is still refused, and the
+  message now says to save it from Excel as "CSV UTF-8 (Comma delimited)".
+- **`queueing.py` (`queue_run` retried every `IntegrityError`):** only a clash with
+  `uq_analysis_runs_entity_queued` is handled, and the retry after a claimed run happens once; any
+  other error (a deleted entity's foreign key) is raised at once instead of recursing until
+  `RecursionError`. With a test. The `user_id` parameters are typed `uuid.UUID`.
+- **`entities.py`:** the docstring said "two system themes"; there is one.
+- **`tests/test_auth.py` (the verifier):** bad tokens are refused: expired, no expiry, wrong issuer,
+  wrong or no audience, HS256 signed with the public key (built by hand, since PyJWT refuses to),
+  `alg: none`, another key, anonymous, no email, a subject that isn't a UUID, and not a token; four
+  of them over HTTP (401 with `WWW-Authenticate`), and unreachable keys (503).
+- **`main.py` (startup, `/health`, `/me`):** the lifespan builds the verifier, so a missing
+  `SUPABASE_URL` stops the API at startup; `/health` answers without touching the database (so a
+  database outage doesn't restart every container); `/me` has `response_model=UserOut`.
+- **`database.py` (the engine):** `pool_pre_ping=True`; every session's `timezone` is UTC
+  (`server_settings`), so `date_trunc` periods don't depend on the database's default; through
+  Supabase's transaction pooler (port 6543), asyncpg's and SQLAlchemy's statement caches are off and
+  statements get unique names. With tests.
+- **`worker.py` (`run_worker`):** an error outside a run is logged and the loop carries on after the
+  usual wait, rather than ending the process; with `--once` it is raised. With tests
+  (`tests/test_worker.py`).
+- **`config.py`:** `anthropic_api_key` is a `SecretStr` like the other keys, so a printed or logged
+  `settings` doesn't show it; callers use `.get_secret_value()`.
+- **`auth.py`:** `ALGORITHMS` is ES256 and RS256, the ones Supabase signs with (`EdDSA` dropped).
