@@ -183,8 +183,8 @@ Read:
   discovery and classification
 
 Answer:
-- [ ] What separates the development sets from the test sets, and why is a test set scored once?
-- [ ] What do the chat eval's automatic checks catch, and what can't they?
+- [x] What separates the development sets from the test sets, and why is a test set scored once?
+- [x] What do the chat eval's automatic checks catch, and what can't they?
 
 Review for: the gaps CLAUDE.md lists as untested (the rest of the worker, and classification and
 consolidation with a stubbed model).
