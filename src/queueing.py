@@ -26,7 +26,7 @@ ACTIVE_STATUSES = (RunStatus.QUEUED, RunStatus.RUNNING)
 
 
 def is_analysis_run():
-    """A worker job, or a script's classify run or discovery that saved its result.
+    """A worker job, or a script's classify run or discovery that saved its result; never a cancelled run.
 
     The scripts also make runs that change nothing (a classify dry run, a discovery that only wrote
     a report, a consolidation proposal) and runs of their own for consolidation. Those are not
@@ -34,10 +34,14 @@ def is_analysis_run():
     it goes, so a failure still tells the user something.
     """
     unsaved_step = exists().where(RunStep.run_id == AnalysisRun.id, RunStep.outcome.in_(UNSAVED_OUTCOMES))
-    return or_(
-        AnalysisRun.type == RunType.ANALYZE,
-        # A script's item extraction adds detail below the themes; it isn't an analysis of the entity.
-        and_(AnalysisRun.type.not_in([RunType.CONSOLIDATE, RunType.ITEMS]), not_(unsaved_step)),
+    return and_(
+        # A cancelled run never started, so it says nothing about the entity.
+        AnalysisRun.status != RunStatus.CANCELLED,
+        or_(
+            AnalysisRun.type == RunType.ANALYZE,
+            # A script's item extraction adds detail below the themes; it isn't an analysis of the entity.
+            and_(AnalysisRun.type.not_in([RunType.CONSOLIDATE, RunType.ITEMS]), not_(unsaved_step)),
+        ),
     )
 
 
@@ -49,7 +53,10 @@ class QueueOutcome:
 
 
 async def count_runs_today(session: AsyncSession, user_id: uuid.UUID) -> int:
-    """Runs this user requested in the last 24 hours, whatever their outcome."""
+    """Runs this user requested in the last 24 hours, whatever their outcome.
+
+    A cancelled run counts too: it cost nothing, but leaving it out would let a user queue and
+    cancel without end, and the simpler rule is easier to explain."""
     return await session.scalar(
         select(func.count())
         .select_from(AnalysisRun)

@@ -1,3 +1,9 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { buttonSecondary, ErrorNote } from "@/components/ui";
+import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { isActive } from "@/lib/queries";
 import type { RunDetail, Step, StepKind } from "@/lib/types";
@@ -36,8 +42,47 @@ function describeStep(step: Step): string {
 
 const STATUS_MARK = { running: "●", succeeded: "✓", failed: "✕", skipped: "–", interrupted: "↻" } as const;
 
-/** Shows a queued or running analysis, which step it is on, and a failed run's error. */
-export function RunBanner({ run }: { run: RunDetail | null }) {
+/**
+ * The owner's Cancel for a queued run. A run that has started can't be cancelled; if the worker
+ * claims it first, the API says so (409) and the banner shows it running at the next poll.
+ */
+function CancelButton({ entityId, runId }: { entityId: number; runId: number }) {
+  const queryClient = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: () => api(`/entities/${entityId}/runs/${runId}/cancel`, { method: "POST" }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["entity", String(entityId)] });
+      queryClient.invalidateQueries({ queryKey: ["entities"] });
+    },
+  });
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <button type="button" onClick={() => cancel.mutate()} disabled={cancel.isPending} className={buttonSecondary}>
+          Cancel analysis
+        </button>
+      </div>
+      <p className="text-[13px] text-muted">
+        The reviews you uploaded stay, and are analyzed with your next upload.
+      </p>
+      <ErrorNote error={cancel.error} />
+    </div>
+  );
+}
+
+/**
+ * Shows a queued or running analysis, which step it is on, and a failed run's error. The owner can
+ * cancel a run that is still queued.
+ */
+export function RunBanner({
+  run,
+  entityId,
+  isOwner = false,
+}: {
+  run: RunDetail | null;
+  entityId: number;
+  isOwner?: boolean;
+}) {
   if (!run) return null;
   if (run.status === "failed") {
     return (
@@ -81,6 +126,7 @@ export function RunBanner({ run }: { run: RunDetail | null }) {
       <p className="text-[13px] text-muted">
         Results below are from the last finished run and update when this one ends. You can leave this page.
       </p>
+      {isOwner && run.status === "queued" && <CancelButton entityId={entityId} runId={run.id} />}
     </section>
   );
 }

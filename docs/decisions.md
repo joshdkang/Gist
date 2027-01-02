@@ -3421,3 +3421,22 @@ Accepted simplifications:
   the way out; until then the message names the case.
 
 A cap on an entity's total reviews is a separate, later decision.
+
+### Cancelling a queued run (2027-01-01)
+
+Found in the code review: a queued run couldn't be taken back, and an entity can't be deleted while
+a run is queued, so without a worker running it couldn't be deleted at all. The owner can now cancel
+a run that is still queued (`POST /entities/{id}/runs/{run_id}/cancel`, and a button in the run
+banner). A new run status, `cancelled`, records it rather than deleting the row or marking it failed:
+a failed run means something went wrong and shows the failure banner, and a deleted row would drop
+the request from the run history. Run status is stored as a plain string, so no migration was needed.
+
+- A run that has started can't be cancelled: stopping a step halfway would leave its work half saved.
+  The check and the change are one `UPDATE ... WHERE status = 'queued'`. A worker's claim holds the
+  row locked; the cancel waits for it and then finds the run running (409), so the two can't both win.
+- A cancelled run never started, so it is left out of an entity's latest run and its list status.
+- It still counts toward the daily run limit. It cost nothing, but leaving it out would let a user
+  queue and cancel without end, and one rule is easier to explain.
+- Its reviews stay, waiting for the run the next upload queues. With the upload cap, an entity with
+  5,000 reviews waiting refuses that upload, the same stuck case as a failed run; the planned
+  "Analyze again" and discard endpoints are the way out.

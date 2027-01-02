@@ -69,7 +69,8 @@ async def count(db, model, **filters) -> int:
 @pytest.mark.parametrize("method,path", [
     ("POST", "/entities"), ("GET", "/entities"), ("GET", "/entities/1"), ("PATCH", "/entities/1"),
     ("DELETE", "/entities/1"), ("POST", "/entities/1/imports"), ("GET", "/entities/1/imports"),
-    ("GET", "/entities/1/runs"), ("GET", "/entities/1/runs/1"), ("GET", "/entities/1/themes"),
+    ("GET", "/entities/1/runs"), ("GET", "/entities/1/runs/1"), ("POST", "/entities/1/runs/1/cancel"),
+    ("GET", "/entities/1/themes"),
 ])
 async def test_every_endpoint_needs_a_sign_in(call, method, path):
     assert (await call(method, path, person=None)).status_code == 401
@@ -335,6 +336,61 @@ async def test_run_list_and_detail(upload, call, entity, db, bob):
     assert detail["steps"][0]["kind"] == "classify" and detail["steps"][0]["reviews_processed"] == 7
     assert (await call("GET", f"/entities/{entity_id}/runs/999999999")).status_code == 404
     assert (await call("GET", f"/entities/{entity_id}/runs", person=bob)).status_code == 404
+
+
+async def test_the_owner_can_cancel_a_queued_run(upload, call, entity, db):
+    entity_id = entity["id"]
+    run_id = (await upload(entity_id, csv_bytes(ENOUGH))).json()["analysis"]["run"]["id"]
+    assert (await call("GET", f"/entities/{entity_id}")).json()["latest_run"]["id"] == run_id
+
+    cancelled = await call("POST", f"/entities/{entity_id}/runs/{run_id}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled" and cancelled.json()["completed_at"] is not None
+    again = await call("POST", f"/entities/{entity_id}/runs/{run_id}/cancel")
+    assert again.status_code == 409 and "is cancelled" in again.json()["detail"]
+
+    # A cancelled run says nothing about the entity: it isn't the latest run, in the detail or the list.
+    assert (await call("GET", f"/entities/{entity_id}")).json()["latest_run"] is None
+    listed = (await call("GET", "/entities?scope=mine")).json()
+    assert next(item for item in listed if item["id"] == entity_id)["latest_run_status"] is None
+
+    # The reviews stay, and the next upload queues a new run for them.
+    assert await count(db, Review, entity_id=entity_id) == ENOUGH
+    queued = (await upload(entity_id, csv_bytes(5, start=3000))).json()["analysis"]
+    assert queued["run"]["id"] != run_id and not queued["reused"]
+
+
+async def test_a_started_run_can_not_be_cancelled_and_deleting_needs_none_waiting(upload, call, entity, db):
+    entity_id = entity["id"]
+    run_id = (await upload(entity_id, csv_bytes(ENOUGH))).json()["analysis"]["run"]["id"]
+    assert (await call("DELETE", f"/entities/{entity_id}")).status_code == 409
+    await db.execute(update(AnalysisRun).where(AnalysisRun.id == run_id).values(status=RunStatus.RUNNING))
+    await db.commit()
+    refused = await call("POST", f"/entities/{entity_id}/runs/{run_id}/cancel")
+    assert refused.status_code == 409 and "is running" in refused.json()["detail"]
+    assert (await db.get(AnalysisRun, run_id, populate_existing=True)).status == RunStatus.RUNNING
+
+    # Once it has finished, cancelling the next queued run frees the entity for deleting.
+    await db.execute(update(AnalysisRun).where(AnalysisRun.id == run_id).values(status=RunStatus.SUCCEEDED))
+    await db.commit()
+    next_run = (await upload(entity_id, csv_bytes(5, start=3000))).json()["analysis"]["run"]["id"]
+    assert (await call("POST", f"/entities/{entity_id}/runs/{next_run}/cancel")).status_code == 200
+    assert (await call("DELETE", f"/entities/{entity_id}")).status_code == 204
+
+
+async def test_only_the_owner_cancels_and_only_this_entitys_runs(upload, call, entity, bob, public_entity, db):
+    entity_id = entity["id"]
+    run_id = (await upload(entity_id, csv_bytes(ENOUGH))).json()["analysis"]["run"]["id"]
+    assert (await call("POST", f"/entities/{entity_id}/runs/{run_id}/cancel", person=bob)).status_code == 404
+    other = (await call("POST", "/entities", json={"name": "Other"})).json()
+    assert (await call("POST", f"/entities/{other['id']}/runs/{run_id}/cancel")).status_code == 404
+    assert (await call("POST", f"/entities/{entity_id}/runs/999999999/cancel")).status_code == 404
+    public_run = AnalysisRun(entity_id=public_entity.id, type=RunType.ANALYZE, status=RunStatus.QUEUED)
+    db.add(public_run)
+    await db.commit()
+    refused = await call("POST", f"/entities/{public_entity.id}/runs/{public_run.id}/cancel")
+    assert refused.status_code == 403                                  # readable, but not theirs
+    assert (await db.get(AnalysisRun, run_id, populate_existing=True)).status == RunStatus.QUEUED
 
 
 async def test_a_run_of_another_entity_is_not_found(upload, call, entity, db):

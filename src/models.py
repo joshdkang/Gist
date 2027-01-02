@@ -44,6 +44,7 @@ class RunStatus(enum.StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    CANCELLED = "cancelled"  # the owner cancelled it while it was queued; it never started
 
 
 class StepKind(enum.StrEnum):

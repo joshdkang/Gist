@@ -370,7 +370,7 @@ export default function EntityPage() {
           </div>
         </div>
 
-        <RunBanner run={detail.latest_run} />
+        <RunBanner run={detail.latest_run} entityId={detail.id} isOwner={detail.is_owner} />
         {/* Side by side on a wide desktop screen; `contents` lets them stack as the page's own items. */}
         <div className={desktop && hasRatings && overTime ? "grid gap-6 lg:grid-cols-2" : "contents"}>
           {hasRatings && ratings.data && (

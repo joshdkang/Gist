@@ -19,10 +19,6 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   a single `7` among 1–5 ratings gives 1–10, and a single `NaN` gives "Ordered labels". A user who
   accepts the guess stores wrong ratings without a word. Ignore values that aren't numbers, and
   treat a lone outlier as off the scale rather than widening the range.
-- **Runs (`routers/runs.py`, `routers/entities.py`):** a queued run can't be cancelled, and delete
-  is refused (409) while one is queued or running. A user can't take back an analysis queued by
-  mistake, and without a worker an entity can't be deleted at all. Add a cancel for a queued run
-  (the owner; a running one finishes or fails).
 - **Supabase Auth settings:** keep "Confirm email" on. `auth.py` trusts the token's email without
   checking that it was confirmed, so with confirmation off a user could claim an address they
   don't own and take it from its real owner, who would then get a 409 on sign-in.
@@ -589,3 +585,11 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   for reviews left by one that didn't finish. The worker classifies at most 5,000 in a run, oldest
   first, noting any left over. `count_unclassified_reviews` moved to `queueing.py` for both. See
   `docs/decisions.md` (2027-01-01). With tests.
+- **Runs (`routers/runs.py`, `routers/entities.py`): a queued run couldn't be cancelled,** so a
+  user couldn't take back an analysis queued by mistake, and without a worker an entity couldn't
+  be deleted at all (409 while a run is queued). `POST .../runs/{run_id}/cancel` (owner only) sets a
+  queued run to the new status `cancelled` in one conditional `UPDATE`, so it can't race with a
+  worker's claim; a started run is a 409. A cancelled run is left out of `is_analysis_run` (it is
+  never the latest run) and still counts toward the daily limit. The run banner has the owner's
+  Cancel button. Cancelling leaves the reviews waiting, so with 5,000 waiting it leads to the upload
+  cap's stuck case, like a failed run ("Analyze again" and the discard, above). With tests.

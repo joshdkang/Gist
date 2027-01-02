@@ -1,7 +1,8 @@
 // Shapes returned by the API (src/schemas.py).
 
 export type Sentiment = "positive" | "negative" | "mixed" | "neutral";
-export type RunStatus = "queued" | "running" | "succeeded" | "failed";
+// A cancelled run never started; the API never reports one as an entity's latest run.
+export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 export type StepKind =
   | "embed" | "discover" | "classify" | "confirm" | "consolidate" | "promote" | "items" | "group items";
 export type StepStatus = "running" | "succeeded" | "failed" | "skipped" | "interrupted";
