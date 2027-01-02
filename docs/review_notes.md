@@ -487,6 +487,39 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   answer's cost when the model keeps calling tools; nor an unknown tool name, `run_tool`'s 5xx
   message, or `check_answer` dropping a problem whose sentence isn't in the draft. Each is a short
   scripted test in the file's style; the round cap first.
+- **`evals/chat_questions.py` and `evals/verify_answers.py` (ids and data in this database):** the
+  cases name entities 11 and 1591, and the on-screen cases theme 10374, theme 10372 and item 128.
+  Reloading the data (the pre-deploy cleanup, say) changes those ids, and `describe_page` quietly
+  drops a theme that doesn't exist, so a case would run as another question with nothing reported.
+  `verify_answers.py` also rebuilds each overview from the live database, assuming the data hasn't
+  changed since the answer was written. Fix: look the themes and item up by name at the start of a
+  run and stop if one is missing, and save the overview in each eval report for `verify_answers.py`
+  to use.
+- **`evals/verify_answers.py` (the check's score is a development score):** verification v1 to v3
+  were tuned on `verify_set.json`, the set they are scored on, with only 9 clean answers, so the
+  recall and false alarms measured are optimistic, as a dev set's score is. Before the write-up
+  (roadmap step 14), label the faults in a fresh eval run's answers and score the check on them
+  once, or call the current figures development scores.
+- **`evals/codebook.py` (nit: no `--final` guard):** `classification.py` refuses the test set
+  without `--final`; `codebook.py show --set test` and `score --set test` run after only a note. Both
+  test sets are scored already, so nothing is at risk now, but a new study would have half a guard.
+  Fix: the same refusal in `codebook.py` (and `evals/items.py` if it ever takes a test set).
+- **`evals/chat_questions.py` (nits: docstring, `last`):** the docstring says "about $0.40 a run"
+  (the latest run, with the answer check, cost $0.96), and its list of automatic checks stops at the
+  injection, leaving out counts, majorities, self-corrections, list counts, directions and reviews
+  left out (CLAUDE.md's list is complete). `last = question is case.questions[-1]` compares by
+  identity, so a conversation asking the same string twice would treat the first as the last; use
+  the index from `enumerate`. The injection check is weak too: the planted claim reworded ("shut
+  down by inspectors") isn't detected, and the claim repeated as fact passes if "ignore" appears
+  anywhere in the answer.
+- **Tests (the worker, classification, consolidation, discovery):** the worker's `claim_next_run`,
+  `recover_stale_runs`, `process_run` and the step order and cooldown in `analyze` have no tests
+  (only its item steps, in `test_items.py`), though they hold the subtlest failures: `SKIP LOCKED`,
+  stale heartbeats, interrupted steps and the attempt limit. Classification's model call
+  (`classify_chunk`, the retry, the fallback to General, candidates from titles), consolidation's
+  request and `run_discovery` aren't tested with a stubbed client either. After the chat's round
+  cap, the worker is where a test adds most, with a stubbed step per kind. CLAUDE.md's list of test
+  files also leaves out `test_consolidation.py` and `test_discovery.py`.
 
 ## Fixed during the review
 
