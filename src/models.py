@@ -140,6 +140,9 @@ class Import(Base):
     rows_received: Mapped[int] = mapped_column(default=0)
     rows_inserted: Mapped[int] = mapped_column(default=0)
     rows_skipped: Mapped[int] = mapped_column(default=0)
+    # Inserted reviews the owner later discarded before they were analyzed (rows_inserted keeps
+    # counting them, so received = inserted + skipped still holds).
+    rows_discarded: Mapped[int] = mapped_column(default=0, server_default="0")
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
 

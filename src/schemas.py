@@ -164,6 +164,8 @@ class ImportOut(BaseModel):
     rows_received: int
     rows_inserted: int
     rows_skipped: int
+    rows_discarded: int  # inserted, then discarded by the owner before they were analyzed
+    rows_unanalyzed: int = 0  # its reviews still waiting for analysis (no tags yet)
     error: str | None
     created_at: datetime
 

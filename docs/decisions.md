@@ -3459,3 +3459,24 @@ definition.
 Only untagged reviews count as work. A run that failed later (consolidating, say) has nothing
 waiting, so Analyze again refuses; those steps are tried again with the next upload's run, and the
 automatic retry planned in `docs/review_notes.md` would cover them.
+
+### Discarding an upload's unanalyzed reviews (2027-01-01)
+
+The second way out of the stuck case, beside Analyze again: when the reviews a failed or cancelled
+run left aren't worth analyzing, or analysis keeps failing on them, the owner can delete an upload's
+reviews that have no tags (`DELETE /entities/{id}/imports/{import_id}/unanalyzed`). It needs no
+model, so it always works.
+
+- Per upload, because an upload is what the owner knows about ("the March export") and each review
+  records its import. The import row stays and counts what was discarded (`rows_discarded`, migration
+  `d7a3f9c2e614`), so received = inserted + skipped still holds and the history adds up.
+- Only unanalyzed reviews. They have no tags, items or item extractions, and their embeddings
+  cascade, so no theme count, trend or item changes. Discarding analyzed reviews too would remove
+  tags and items, and could leave candidates with few reviews and established themes under the
+  promotion threshold, with nothing to demote them; that would be a feature of its own.
+- Refused while a run is queued or running, so it can't delete reviews a worker is classifying; the
+  owner can cancel a queued run first. The check is a condition of the `DELETE` itself. A run queued
+  by an upload at that moment is claimed by a worker only after it is committed and polled, by which
+  time the discard has committed too. Also refused while the upload is still being ingested.
+- Discarding again is harmless (nothing more is removed), and the same file can be uploaded again
+  later, since the discarded reviews no longer match its hashes.

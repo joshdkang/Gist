@@ -78,13 +78,16 @@ async def count_runs_today(session: AsyncSession, user_id: uuid.UUID) -> int:
     )
 
 
+def is_unclassified():
+    """A review waiting for analysis: it has no tags. Every classified review has at least one row
+    in review_themes, so this is also the worker's test for whether to classify."""
+    return ~exists().where(ReviewTheme.review_id == Review.id)
+
+
 async def count_unclassified_reviews(session: AsyncSession, entity_id: int) -> int:
-    """Reviews waiting for analysis: those with no tags. Every classified review has at least one
-    row in review_themes, so this is also the worker's test for whether to classify."""
+    """The entity's reviews waiting for analysis."""
     return await session.scalar(
-        select(func.count())
-        .select_from(Review)
-        .where(Review.entity_id == entity_id, ~exists().where(ReviewTheme.review_id == Review.id))
+        select(func.count()).select_from(Review).where(Review.entity_id == entity_id, is_unclassified())
     )
 
 

@@ -11,6 +11,7 @@ from discover_themes import MIN_SAMPLE_SIZE
 from models import (
     AnalysisRun,
     Import,
+    ImportStatus,
     Review,
     ReviewTheme,
     RunStatus,
@@ -70,6 +71,7 @@ async def count(db, model, **filters) -> int:
     ("POST", "/entities"), ("GET", "/entities"), ("GET", "/entities/1"), ("PATCH", "/entities/1"),
     ("DELETE", "/entities/1"), ("POST", "/entities/1/imports"), ("GET", "/entities/1/imports"),
     ("GET", "/entities/1/runs"), ("GET", "/entities/1/runs/1"), ("POST", "/entities/1/runs/1/cancel"), ("POST", "/entities/1/runs"),
+    ("DELETE", "/entities/1/imports/1/unanalyzed"),
     ("GET", "/entities/1/themes"),
 ])
 async def test_every_endpoint_needs_a_sign_in(call, method, path):
@@ -474,6 +476,65 @@ async def test_latest_run_ignores_runs_that_changed_nothing(upload, call, entity
     assert len((await call("GET", f"/entities/{entity_id}/runs")).json()) == 5   # the list still shows them
     saved = await script_run(RunType.CLASSIFY, StepKind.CLASSIFY, "saved")
     assert await latest_id() == saved
+
+
+async def test_discarding_removes_only_an_uploads_unanalyzed_reviews(upload, call, entity, db):
+    entity_id = entity["id"]
+    first = (await upload(entity_id, csv_bytes(20))).json()["import"]            # under 125: waits
+    assert first["rows_unanalyzed"] == 20 and first["rows_discarded"] == 0
+    second = (await upload(entity_id, csv_bytes(10, start=500), name="second.csv")).json()["import"]
+
+    # Tag 5 of the first upload's reviews: those are analyzed and stay.
+    general = await db.scalar(select(Theme.id).where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.GENERAL))
+    run = AnalysisRun(entity_id=entity_id, type=RunType.CLASSIFY, status=RunStatus.SUCCEEDED)
+    db.add(run)
+    await db.flush()
+    tagged = (await db.scalars(select(Review.id).where(Review.import_id == first["id"]).order_by(Review.id).limit(5))).all()
+    await db.execute(insert(ReviewTheme), [{"review_id": review_id, "theme_id": general, "run_id": run.id} for review_id in tagged])
+    await db.commit()
+    listed = {row["id"]: row for row in (await call("GET", f"/entities/{entity_id}/imports")).json()}
+    assert listed[first["id"]]["rows_unanalyzed"] == 15 and listed[second["id"]]["rows_unanalyzed"] == 10
+
+    discarded = await call("DELETE", f"/entities/{entity_id}/imports/{first['id']}/unanalyzed")
+    assert discarded.status_code == 200
+    assert discarded.json()["rows_discarded"] == 15 and discarded.json()["rows_inserted"] == 20
+    assert await count(db, Review, import_id=first["id"]) == 5                    # the tagged ones stay
+    assert await count(db, ReviewTheme, run_id=run.id) == 5
+    assert await count(db, Review, import_id=second["id"]) == 10                  # another upload's untouched
+    again = await call("DELETE", f"/entities/{entity_id}/imports/{first['id']}/unanalyzed")
+    assert again.status_code == 200 and again.json()["rows_discarded"] == 15      # nothing more to discard
+
+    # The same file can be uploaded again: the discarded reviews no longer match its hashes.
+    reuploaded = (await upload(entity_id, csv_bytes(20))).json()["import"]
+    assert reuploaded["rows_inserted"] == 15 and reuploaded["rows_skipped"] == 5
+
+
+async def test_discarding_waits_for_runs_and_uploads(upload, call, entity, db):
+    entity_id = entity["id"]
+    import_id = (await upload(entity_id, csv_bytes(ENOUGH))).json()["import"]["id"]
+    path = f"/entities/{entity_id}/imports/{import_id}/unanalyzed"
+    busy = await call("DELETE", path)                                             # a run is queued
+    assert busy.status_code == 409 and "Cancel it" in busy.json()["detail"]
+    assert await count(db, Review, import_id=import_id) == ENOUGH
+
+    run_id = (await call("GET", f"/entities/{entity_id}")).json()["latest_run"]["id"]
+    await call("POST", f"/entities/{entity_id}/runs/{run_id}/cancel")
+    assert (await call("DELETE", path)).json()["rows_discarded"] == ENOUGH
+    assert await count(db, Review, entity_id=entity_id) == 0
+
+    await db.execute(update(Import).where(Import.id == import_id).values(status=ImportStatus.PROCESSING))
+    await db.commit()
+    assert (await call("DELETE", path)).status_code == 409                        # still being ingested
+
+
+async def test_only_the_owner_discards_and_only_this_entitys_uploads(upload, call, entity, bob, public_entity, db):
+    entity_id = entity["id"]
+    import_id = (await upload(entity_id, csv_bytes(20))).json()["import"]["id"]
+    assert (await call("DELETE", f"/entities/{entity_id}/imports/{import_id}/unanalyzed", person=bob)).status_code == 404
+    other = (await call("POST", "/entities", json={"name": "Other"})).json()
+    assert (await call("DELETE", f"/entities/{other['id']}/imports/{import_id}/unanalyzed")).status_code == 404
+    assert (await call("DELETE", f"/entities/{public_entity.id}/imports/{import_id}/unanalyzed")).status_code == 403
+    assert await count(db, Review, import_id=import_id) == 20
 
 
 async def test_imports_list_newest_first_and_readable_for_public_entities(upload, call, entity, bob, public_entity):
