@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ingestion import BinaryScale, LabelScale, NumericScale, RatingScale
 from models import Import, Review, ReviewTheme, Theme
 from schemas import RatingBucket, RatingScaleSummary, RatingSummary
-from theme_stats import per_review_theme_sentiment
+from theme_stats import is_classified, per_review_theme_sentiment
 
 # A numeric scale with whole-number ends and at most this many levels gets one bucket per level
 # (1-5 stars, 0-10 scores). A wider scale, or one with fractional ends, is split into
@@ -180,11 +180,15 @@ async def rating_summary(
     db: AsyncSession, entity_id: int, match: ColumnElement[bool] | None = None
 ) -> RatingSummary:
     """Every rating scale used by the entity's imports, most ratings first, in one query. Only the
-    reviews matching `match` (a condition on Review, such as raising a theme) when given."""
+    reviews matching `match` (a condition on Review, such as raising a theme) when given.
+
+    Only analyzed reviews (is_classified) count, as in every other result: the bars filter the
+    theme list, whose counts are of analyzed reviews, so a bar and the list it filters must agree
+    while reviews are waiting for analysis. Before an entity's first analysis this is empty."""
     query = (
         select(Import.rating_scale, Review.rating, func.count())
         .join(Import, Review.import_id == Import.id)
-        .where(Review.entity_id == entity_id)
+        .where(Review.entity_id == entity_id, is_classified())
         .group_by(Import.rating_scale, Review.rating)
     )
     rows = await db.execute(query.where(match) if match is not None else query)

@@ -385,14 +385,16 @@ export default function SummaryPage() {
             <h1 className="font-display text-[28px] leading-tight font-semibold">{detail.name}</h1>
             {detail.description && <p className="text-muted">{detail.description}</p>}
             <p className="text-sm text-muted">
-              {formatNumber(detail.review_count)} reviews
+              {formatNumber(detail.analyzed_count)} reviews analyzed
+              {detail.analyzed_count < detail.review_count &&
+                ` (${formatNumber(detail.review_count - detail.analyzed_count)} more not analyzed yet)`}
               {/* With a period filter, the API's as_of is the latest review in those periods. */}
               {list.as_of && !periodsFilter ? ` · latest review ${formatDate(list.as_of)}` : ""} ·{" "}
               <span suppressHydrationWarning>generated {generated}</span>
             </p>
             {filtered && (
               <p className="mt-1 text-sm font-semibold">
-                The themes cover only the {formatNumber(list.total_reviews)} reviews {filtered}. What changed and
+                The themes cover only the {formatNumber(list.classified_reviews)} reviews {filtered}. What changed and
                 ratings by theme cover every review.
               </p>
             )}

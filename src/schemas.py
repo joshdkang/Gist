@@ -124,12 +124,17 @@ class EntityOut(BaseModel):
     metadata: dict[str, Any]
     is_public: bool
     is_owner: bool
-    review_count: int
+    review_count: int = Field(description="Every review of the entity, analyzed or not")
+    analyzed_count: int = Field(
+        description="Reviews that have been analyzed (have tags); the results count only these, and the rest are pending"
+    )
     theme_count: int = Field(description="Established themes; 0 means not analyzed yet")
     created_at: datetime
 
     @classmethod
-    def build(cls, entity: Entity, user_id: uuid.UUID, review_count: int, theme_count: int) -> "EntityOut":
+    def build(
+        cls, entity: Entity, user_id: uuid.UUID, review_count: int, theme_count: int, analyzed_count: int = 0
+    ) -> "EntityOut":
         return cls(
             id=entity.id,
             name=entity.name,
@@ -138,6 +143,7 @@ class EntityOut(BaseModel):
             is_public=entity.is_public,
             is_owner=entity.owner_id == user_id,
             review_count=review_count,
+            analyzed_count=analyzed_count,
             theme_count=theme_count,
             created_at=entity.created_at,
         )

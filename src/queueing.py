@@ -23,7 +23,6 @@ from models import (
     AnalysisRun,
     Entity,
     Review,
-    ReviewTheme,
     RunStatus,
     RunStep,
     RunType,
@@ -32,6 +31,7 @@ from models import (
     Theme,
     ThemeKind,
 )
+from theme_stats import is_classified
 from tracking import FAILED_STEP_COOLDOWN, UNSAVED_OUTCOMES, recent_failure
 
 ACTIVE_STATUSES = (RunStatus.QUEUED, RunStatus.RUNNING)
@@ -85,9 +85,9 @@ async def count_runs_today(session: AsyncSession, user_id: uuid.UUID) -> int:
 
 
 def is_unclassified():
-    """A review waiting for analysis: it has no tags. Every classified review has at least one row
-    in review_themes, so this is also the worker's test for whether to classify."""
-    return ~exists().where(ReviewTheme.review_id == Review.id)
+    """A review waiting for analysis: it has no tags (theme_stats.is_classified, negated). This is
+    also the worker's test for whether to classify."""
+    return ~is_classified()
 
 
 async def count_unclassified_reviews(session: AsyncSession, entity_id: int) -> int:

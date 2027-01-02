@@ -3507,3 +3507,21 @@ or it has 125 reviews; an entity waiting for 125 is waiting on purpose).
   it sooner would only skip the failed step. The owner can cancel a retry like any queued run.
 - The run banner says when the retry will run, and the entity page polls once a minute rather than
   every 3 seconds while it waits.
+
+### Results count analyzed reviews only (2027-01-01)
+
+While reviews wait for analysis (left by a failed or cancelled run, or just uploaded), some numbers
+counted them and others didn't. The theme list, its shares, the reviews over time, All reviews and
+ratings by theme count reviews with tags; the ratings summary counted every review. Its bars filter
+the theme list, so a bar of 40 could select a list of 30 reviews. The filter bar's "Showing X of Y
+reviews" and the printable summary used every review as well.
+
+Every number shown with the results now counts analyzed reviews only: the ratings summary (and the
+chat's overview, which reads it), the filter bar, the printable summary ("4,800 reviews analyzed
+(130 more not analyzed yet)"). The entity gives `analyzed_count` beside `review_count`. The total
+stays where the total is meant: the page header ("4,930 reviews (130 not analyzed yet)"), the
+entity list, the delete warning and the 125-review threshold for a first analysis. The pending
+reviews are shown, with what can be done about them, in the unanalyzed reviews panel.
+
+Before an entity's first analysis its ratings card is now empty: ratings are shown with the results
+they filter, and there are none yet.

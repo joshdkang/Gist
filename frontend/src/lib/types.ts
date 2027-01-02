@@ -48,7 +48,8 @@ export interface Entity {
   metadata: Record<string, unknown>;
   is_public: boolean;
   is_owner: boolean;
-  review_count: number;
+  review_count: number; // every review, analyzed or not
+  analyzed_count: number; // reviews analyzed; the results count only these, the rest are pending
   theme_count: number;
   created_at: string;
 }

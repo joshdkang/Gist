@@ -10,7 +10,7 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, case, func, select
+from sqlalchemy import ColumnElement, case, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -231,6 +231,12 @@ def shift_period(start: datetime, interval: str, steps: int) -> datetime:
         return start + timedelta(weeks=steps)
     months = start.year * 12 + start.month - 1 + steps * MONTHS_PER_PERIOD[interval]
     return start.replace(year=months // 12, month=months % 12 + 1)
+
+
+def is_classified() -> ColumnElement[bool]:
+    """A condition on Review: it has been analyzed (it has at least one tag). Every classified review
+    has a review_themes row, so a review without one is waiting for analysis."""
+    return exists().where(ReviewTheme.review_id == Review.id)
 
 
 def classified_review_count_query(entity_id: int, match: ColumnElement[bool] | None = None):

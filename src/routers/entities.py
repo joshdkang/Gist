@@ -12,6 +12,7 @@ from database import get_db
 from entities import create_entity
 from models import AnalysisRun, ChatConversation, Entity, Import, Review, RunStatus, Theme, ThemeKind, User
 from queueing import ACTIVE_STATUSES, is_analysis_run
+from theme_stats import is_classified
 from routers.chat import remove_conversations
 from routers.runs import run_detail
 from schemas import EntityCreate, EntityDetail, EntityListItem, EntityOut, EntityUpdate
@@ -21,6 +22,13 @@ router = APIRouter(prefix="/entities", tags=["entities"])
 
 def review_count_of(entity_id):
     return select(func.count()).select_from(Review).where(Review.entity_id == entity_id).scalar_subquery()
+
+
+def analyzed_count_of(entity_id):
+    """Reviews that have been analyzed, which the results count; the rest are pending."""
+    return (
+        select(func.count()).select_from(Review).where(Review.entity_id == entity_id, is_classified()).scalar_subquery()
+    )
 
 
 def theme_count_of(entity_id):
@@ -58,10 +66,10 @@ def latest_review_of(entity_id):
 
 
 async def build_out(db: AsyncSession, entity: Entity, user: User) -> EntityOut:
-    review_count, theme_count = (
-        await db.execute(select(review_count_of(entity.id), theme_count_of(entity.id)))
+    review_count, theme_count, analyzed_count = (
+        await db.execute(select(review_count_of(entity.id), theme_count_of(entity.id), analyzed_count_of(entity.id)))
     ).one()
-    return EntityOut.build(entity, user.id, review_count, theme_count)
+    return EntityOut.build(entity, user.id, review_count, theme_count, analyzed_count)
 
 
 @router.post("", response_model=EntityOut, status_code=status.HTTP_201_CREATED)
@@ -102,6 +110,7 @@ async def list_entities(
             Entity,
             review_count_of(Entity.id),
             theme_count_of(Entity.id),
+            analyzed_count_of(Entity.id),
             latest_run_status_of(Entity.id),
             last_analyzed_of(Entity.id),
             latest_review_of(Entity.id),
@@ -113,12 +122,12 @@ async def list_entities(
     )
     return [
         EntityListItem(
-            **EntityOut.build(entity, user.id, reviews, themes).model_dump(),
+            **EntityOut.build(entity, user.id, reviews, themes, analyzed).model_dump(),
             latest_run_status=run_status,
             last_analyzed_at=analyzed_at,
             latest_review_at=latest_review,
         )
-        for entity, reviews, themes, run_status, analyzed_at, latest_review in rows.all()
+        for entity, reviews, themes, analyzed, run_status, analyzed_at, latest_review in rows.all()
     ]
 
 

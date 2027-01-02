@@ -111,7 +111,7 @@ function ThemesSection({
             <p className="mt-1 text-sm font-semibold">
               {updating
                 ? `Counting the reviews ${filtered}…`
-                : `Only the ${formatNumber(list.total_reviews)} reviews ${filtered}`}
+                : `Only the ${formatNumber(list.classified_reviews)} reviews ${filtered}`}
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
@@ -347,7 +347,11 @@ export default function EntityPage() {
               </div>
               {detail.description && <p className="text-muted">{detail.description}</p>}
               <p className="text-sm text-muted">
-                {formatNumber(detail.review_count)} reviews{latest}
+                {formatNumber(detail.review_count)} reviews
+                {/* The results count only analyzed reviews; the rest are in the unanalyzed reviews panel. */}
+                {detail.analyzed_count < detail.review_count &&
+                  ` (${formatNumber(detail.review_count - detail.analyzed_count)} not analyzed yet)`}
+                {latest}
               </p>
             </div>
             {/* On a wide screen the buttons share one width (the widest one's), so the row reads evenly. */}
@@ -396,8 +400,8 @@ export default function EntityPage() {
         {desktop && list && (list.themes.length > 0 || filtered) && (
           <FilterBar
             entityId={entityId}
-            totalReviews={detail.review_count}
-            shownReviews={updating ? null : list.total_reviews}
+            totalReviews={detail.analyzed_count}
+            shownReviews={updating ? null : list.classified_reviews}
             ratingFilter={ratingFilter}
             periodsFilter={periodsFilter}
             onClearRating={() => filterRatings(null)}

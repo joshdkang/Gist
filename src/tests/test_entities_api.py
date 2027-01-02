@@ -58,6 +58,20 @@ async def entity(call):
     return (await call("POST", "/entities", json={"name": "My app"})).json()
 
 
+async def tag_every_review(db, entity_id: int) -> None:
+    """Tag the entity's untagged reviews with General, as if a run had analyzed them."""
+    general = await db.scalar(select(Theme.id).where(Theme.entity_id == entity_id, Theme.kind == ThemeKind.GENERAL))
+    run = AnalysisRun(entity_id=entity_id, type=RunType.CLASSIFY, status=RunStatus.SUCCEEDED)
+    db.add(run)
+    await db.flush()
+    untagged = (await db.scalars(select(Review.id).where(
+        Review.entity_id == entity_id, ~Review.id.in_(select(ReviewTheme.review_id))))).all()
+    if untagged:
+        await db.execute(insert(ReviewTheme), [{"review_id": review_id, "theme_id": general, "run_id": run.id}
+                                               for review_id in untagged])
+    await db.commit()
+
+
 async def count(db, model, **filters) -> int:
     query = select(func.count()).select_from(model)
     for column, value in filters.items():
@@ -609,7 +623,7 @@ async def test_the_frontend_origin_may_call_the_api(client):
     assert "access-control-allow-origin" not in other.headers
 
 
-async def test_ratings_on_different_scales_are_summarized_separately(upload, entity, call):
+async def test_ratings_on_different_scales_are_summarized_separately(upload, entity, call, db):
     entity_id = entity["id"]
     assert (await upload(entity_id, csv_bytes(10))).status_code == 201
     ten_point = json.dumps({"type": "numeric", "min": 1, "max": 10})
@@ -617,11 +631,27 @@ async def test_ratings_on_different_scales_are_summarized_separately(upload, ent
     unrated = json.dumps({"text": "review", "review_date": "when"})
     assert (await upload(entity_id, csv_bytes(3, start=20), mapping=unrated, scale=None)).status_code == 201
 
+    before = (await call("GET", f"/entities/{entity_id}/ratings")).json()
+    assert before["total_reviews"] == 0 and before["scales"] == []        # nothing analyzed yet
+    await tag_every_review(db, entity_id)
     body = (await call("GET", f"/entities/{entity_id}/ratings")).json()
     assert body["total_reviews"] == 17 and body["rated_reviews"] == 14
     five, ten = body["scales"]                     # most ratings first
     assert five["scale"]["max"] == 5 and five["count"] == 10
     assert ten["scale"]["max"] == 10 and ten["count"] == 4 and len(ten["buckets"]) == 10
+
+
+async def test_counts_and_ratings_leave_out_reviews_waiting_for_analysis(upload, entity, call, db):
+    entity_id = entity["id"]
+    await upload(entity_id, csv_bytes(10))
+    await tag_every_review(db, entity_id)
+    await upload(entity_id, csv_bytes(4, start=100), name="later.csv")        # waiting for analysis
+    detail = (await call("GET", f"/entities/{entity_id}")).json()
+    assert detail["review_count"] == 14 and detail["analyzed_count"] == 10
+    listed = next(item for item in (await call("GET", "/entities?scope=mine")).json() if item["id"] == entity_id)
+    assert listed["review_count"] == 14 and listed["analyzed_count"] == 10
+    ratings = (await call("GET", f"/entities/{entity_id}/ratings")).json()
+    assert ratings["total_reviews"] == 10 and ratings["scales"][0]["count"] == 10   # the 4 aren't in the bars
 
 
 async def test_the_entity_list_reports_runs_and_the_newest_review(call, seeded):

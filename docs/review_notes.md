@@ -108,11 +108,8 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   - **Automatic retry with a hard limit:** done (see Fixed).
   - **"Analyze again":** done (see Fixed).
   - **Show it:** done (see Fixed).
-  - **Open (the owner doesn't want reviews in an entity unclassified):** once the retries are spent,
-    let the owner choose per import: analyze again, or remove that import's unclassified reviews.
-    Removal is the owner's act, so it can't race with an upload; and/or make every count (ratings,
-    `review_count`) read classified reviews only, with the rest shown as pending.
-  - **Discarding an import's unanalyzed reviews:** done (see Fixed).
+  - **Open (the owner doesn't want reviews in an entity unclassified):** done: the owner chooses
+    per upload (Analyze again, or discard), and the counts read analyzed reviews (see Fixed).
 - **`routers/runs.py` (before deploying):** `run.error` and `step.error` hold raw exception text
   (`"Unexpected error: ..."`, `"classify failed: ..."`): a SQLAlchemy error includes its SQL and
   parameters, which can hold review text, and an Anthropic error its request ID. Runs of public
@@ -613,3 +610,13 @@ matters. Each is to be fixed, or recorded as a decision, before deploying.
   it and says when it runs. The banner says when a retry will run, and the entity page polls once a
   minute meanwhile. With tests. The unfinished-work note is now done but for its open option
   (counting only classified reviews in the ratings and `review_count`).
+- **Counts (`rating_stats.py`, `routers/entities.py`, the entity and summary pages): pending reviews
+  were counted beside the results.** The ratings summary counted every review, while the theme list
+  it filters counts analyzed ones, so a bar and the list disagreed while reviews waited; the filter
+  bar's "Showing X of Y" and the printable summary used all reviews too. `rating_summary` now counts
+  analyzed reviews only (`theme_stats.is_classified`, also behind `queueing.is_unclassified`), the
+  entity gives `analyzed_count` beside `review_count`, and the numbers shown with the results use it;
+  the header keeps the total with "(130 not analyzed yet)". `review_count` stays the total where the
+  total is meant (the 125 threshold, the delete warning, the entity list). With tests. Left as is:
+  the theme list's `total_reviews` and its dates (`as_of`, which ends the recent window) cover every
+  review, so while reviews wait the recent window can end on a date with nothing analyzed yet.

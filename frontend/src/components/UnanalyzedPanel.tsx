@@ -113,7 +113,7 @@ export function UnanalyzedPanel({ entity }: { entity: EntityDetail }) {
   const { waiting, unanalyzed, shown } = useUnanalyzedReviews(entity);
   if (!shown) return null;
 
-  const analyzed = entity.review_count - unanalyzed;
+  const analyzed = entity.analyzed_count;
   return (
     <section className={`${card} flex flex-col gap-3 px-5 py-4`}>
       <p className="font-semibold">
